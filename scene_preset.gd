@@ -1,0 +1,185 @@
+extends RefCounted
+
+const SceneSettings = preload("res://scene_settings.gd")
+const SceneType = preload("res://resources/scene_type.gd")
+const FORMAT := "music_visualizer.scene_preset"
+const VERSION := 3
+const MAX_BYTES := 1024 * 1024
+
+var messages := preload("res://resources/messages.tres")
+var message := ""
+
+
+static func _keys(scene: SceneType) -> Array:
+	return SceneSettings.COMMON_KEYS + (SceneSettings.AUDIO_KEYS if scene.audio_only else SceneSettings.MIDI_KEYS)
+
+
+func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
+	var values := {}
+	for key in _keys(scene):
+		values[key] = _encode(key, settings.get(key))
+	if not settings.use_photo:
+		values.photo_path = ""
+	var data := {
+		"format": FORMAT, "version": VERSION,
+		"scene_id": scene.id, "scene_title": scene.title,
+		"settings": values,
+	}
+	var bytes := JSON.stringify(data, "\t", true, true).to_utf8_buffer()
+	message = messages.preset_write_failed
+	if path.get_extension().to_lower() != "json":
+		path += ".json"
+		# A name changed after the save dialog has no overwrite confirmation.
+		if FileAccess.file_exists(path):
+			return false
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		return false
+	file.store_buffer(bytes)
+	file.flush()
+	var ok := file.get_error() == OK and file.get_length() == bytes.size()
+	file.close()
+	if ok:
+		message = messages.preset_saved.format({"scene": scene.title})
+	return ok
+
+
+func load_file(path: String, scene: SceneType, track_count: int) -> SceneSettings:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file:
+		message = messages.preset_read_failed
+		return null
+	message = messages.preset_invalid
+	var json := JSON.new()
+	if file.get_length() > MAX_BYTES or json.parse(file.get_as_text()) != OK or not json.data is Dictionary:
+		return null
+	var data: Dictionary = json.data
+	if not data.get("format") is String or data.format != FORMAT:
+		return null
+	if not _number(data.get("version")) or data.version not in [1.0, 2.0, float(VERSION)]:
+		message = messages.preset_version
+		return null
+	if not data.get("scene_id") is String or data.scene_id.is_empty() or not data.get("scene_title") is String:
+		return null
+	# Titles can change in the editor. Only the stable ID decides compatibility.
+	if data.scene_id != scene.id:
+		var source: String = data.scene_title if data.scene_title else data.scene_id
+		message = messages.preset_mismatch.format({"scene": scene.title, "source": source.left(48)})
+		return null
+	message = messages.preset_settings_invalid
+	if not data.get("settings") is Dictionary:
+		return null
+	var values: Dictionary = data.settings
+	var keys := _keys(scene)
+	# Version 1 predates the bar layout and shape controls.
+	if data.version == 1 and scene.audio_only:
+		for key in SceneSettings.SHAPE_KEYS:
+			keys.erase(key)
+	if values.size() != keys.size():
+		return null
+
+	# Reuse the profile's limits on a separate object before touching the live scene.
+	var candidate := SceneSettings.new()
+	var config := ConfigFile.new()
+	for key in keys:
+		var value = _decode(key, values.get(key), candidate.get(key), track_count)
+		if value == null:
+			return null
+		config.set_value("preset", key, value)
+	candidate.load_values(config, "preset")
+	for key in keys:
+		if candidate.get(key) != config.get_value("preset", key):
+			return null
+	if data.version < 3 and scene.audio_only:
+		if candidate.display_width > 1.0 or candidate.display_height > 1.0:
+			return null
+		candidate.upgrade_display_position()
+	message = messages.preset_loaded.format({"scene": scene.title})
+	if candidate.use_photo:
+		var photo := candidate.photo_path.replace("\\", "/")
+		if not photo.is_absolute_path() or photo.begins_with("//") or photo.get_extension().to_lower() not in [
+				"png", "jpg", "jpeg", "webp", "bmp"] or not candidate.load_photo(photo):
+			candidate.use_photo = false
+			candidate.photo_path = ""
+			message = messages.preset_photo_missing
+	else:
+		candidate.photo_path = ""
+	return candidate
+
+
+# Keep the file plain JSON. No serialized objects or scripts are loaded.
+static func _encode(key: String, value):
+	if value is Color:
+		return [value.r, value.g, value.b, value.a]
+	if value is PackedColorArray:
+		var colors := []
+		for color in value:
+			colors.append(_encode("", color))
+		return colors
+	if key == "curve_overrides":
+		var overrides := {}
+		for slot in value:
+			overrides[slot] = _encode("", value[slot])
+		return overrides
+	if key == "muted":
+		return value.keys()
+	return value
+
+
+static func _number(value) -> bool:
+	return (value is float or value is int) and is_finite(value)
+
+
+static func _color(value):
+	if not value is Array or value.size() != 4:
+		return null
+	for channel in value:
+		if not _number(channel) or channel < 0 or channel > 1:
+			return null
+	return Color(value[0], value[1], value[2], value[3])
+
+
+static func _decode(key: String, value, default_value, track_count: int):
+	if default_value is int:
+		return int(value) if _number(value) and value == floor(value) and abs(value) < 2147483648 else null
+	if default_value is float:
+		return float(value) if _number(value) else null
+	if default_value is Color:
+		return _color(value)
+	if key == "colors":
+		if not value is Array or value.size() != SceneSettings.PALETTE.size():
+			return null
+		var colors := PackedColorArray()
+		for entry in value:
+			var color = _color(entry)
+			if color == null:
+				return null
+			colors.append(color)
+		return colors
+	if key == "muted":
+		if not value is Array:
+			return null
+		var muted := {}
+		for index in value:
+			if not _number(index) or index != floor(index) or index < 0:
+				return null
+			if index < track_count:
+				muted[int(index)] = true
+		return muted
+	if typeof(value) != typeof(default_value):
+		return null
+	if key == "expanded":
+		for flag in value.values():
+			if not flag is bool:
+				return null
+	if key == "curve_overrides":
+		var overrides := {}
+		for slot in value:
+			if slot not in ["curve_color", "curve_low_color", "curve_high_color"]:
+				return null
+			var color = _color(value[slot])
+			if color == null:
+				return null
+			overrides[slot] = color
+		return overrides
+	return value

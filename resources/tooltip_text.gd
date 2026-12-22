@@ -1,0 +1,123 @@
+extends Resource
+
+@export_group("공통")
+@export_multiline var close: String
+@export_multiline var back: String
+
+@export_group("상단 바")
+@export_multiline var scene: String
+@export_multiline var file: String
+@export_multiline var settings: String
+@export_multiline var hide: String
+
+@export_group("재생")
+@export_multiline var start: String
+@export_multiline var play: String
+@export_multiline var seek: String
+
+@export_group("파일 선택")
+@export_multiline var selected_file: String
+@export_multiline var midi: String
+## {formats}에는 지원하는 오디오 형식 목록이 들어갑니다.
+@export_multiline var audio: String
+## {formats}에는 지원하는 오디오 형식 목록이 들어갑니다.
+@export_multiline var audio_only: String
+@export_multiline var detach: String
+@export_multiline var save_midi: String
+
+@export_group("시간 조정")
+@export_multiline var sync: String
+@export_multiline var cancel_sync: String
+@export_multiline var undo_sync: String
+@export_multiline var offset: String
+@export_multiline var edit_offset: String
+@export_multiline var nudge: String
+@export_multiline var reset: String
+
+@export_group("UI 설정")
+@export_multiline var ui: String
+@export_multiline var theme: String
+
+@export_group("장면 설정")
+@export_multiline var visual: String
+@export_multiline var category: String
+@export_multiline var reset_setting: String
+@export_multiline var reset_scene: String
+@export_multiline var save_preset: String
+@export_multiline var load_preset: String
+@export_multiline var fall_speed: String
+@export_multiline var tile_opacity: String
+@export_multiline var background_opacity: String
+@export_multiline var photo: String
+@export_multiline var color: String
+@export_multiline var mode: String
+@export_multiline var auto_color: String
+@export_multiline var single_color: String
+@export_multiline var track_color: String
+
+@export_group("트랙 설정")
+@export_multiline var track_name: String
+@export_multiline var tracks: String
+@export_multiline var toggle_track: String
+@export_multiline var all_tracks: String
+@export_multiline var track_swatch: String
+
+@export_group("건반 설정")
+@export_multiline var key_mode: String
+@export_multiline var key_tile: String
+@export_multiline var key_brightness: String
+@export_multiline var key_custom: String
+@export_multiline var key_mono: String
+@export_multiline var monochrome_strength: String
+@export_multiline var key_depth: String
+@export_multiline var show_octaves: String
+
+@export_group("막대 유형과 모양")
+@export_multiline var bar_type: String
+@export_multiline var bar_rotation: String
+@export_multiline var linear: String
+@export_multiline var circular: String
+@export_multiline var bar_inverted: String
+@export_multiline var bar_width: String
+@export_multiline var bar_shape: String
+@export_multiline var rectangle: String
+@export_multiline var triangle: String
+@export_multiline var diamond: String
+@export_multiline var lightning: String
+@export_multiline var bar_roundness: String
+@export_multiline var bolt_spacing: String
+@export_multiline var bolt_variation: String
+@export_multiline var bolt_period_ms: String
+
+@export_group("주파수 막대")
+@export_multiline var bar_count: String
+@export_multiline var bar_root: String
+@export_multiline var bar_peak_height: String
+@export_multiline var bar_release_ms: String
+@export_multiline var bar_mode: String
+@export_multiline var bar_color: String
+@export_multiline var bar_global: String
+@export_multiline var bar_per_band: String
+@export_multiline var bar_low: String
+@export_multiline var bar_high: String
+@export_multiline var bar_opacity: String
+@export_multiline var show_frequencies: String
+@export_multiline var show_reflection: String
+@export_multiline var show_curve: String
+@export_multiline var curve_mode: String
+@export_multiline var curve_global: String
+@export_multiline var curve_per_band: String
+@export_multiline var curve_color: String
+@export_multiline var curve_low_color: String
+@export_multiline var curve_high_color: String
+@export_multiline var reset_curve_color: String
+@export_multiline var curve_samples: String
+@export_multiline var curve_peak_height: String
+@export_multiline var curve_release_ms: String
+@export_multiline var display_position: String
+@export_multiline var display_size: String
+
+@export_group("색상 팔레트")
+@export_multiline var swatch: String
+@export_multiline var hex_color: String
+@export_multiline var palette: String

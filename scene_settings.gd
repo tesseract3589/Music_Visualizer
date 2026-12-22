@@ -1,0 +1,278 @@
+extends RefCounted
+
+enum Mode { AUTO, SINGLE, TRACK }
+# Values 1 and 2 are reserved for the former darker and lighter presets.
+enum KeyMode { TILE = 0, CUSTOM = 3, MONOCHROME = 4 }
+enum BarMode { SINGLE, GLOBAL, PER_BAR }
+enum BarType { LINEAR, CIRCULAR }
+enum BarShape { RECTANGLE, TRIANGLE, DIAMOND, LIGHTNING }
+const ROUNDNESS_KEYS := ["rect_roundness", "triangle_roundness", "diamond_roundness"]
+const MIN_FALL_SPEED := 0.5
+const MAX_FALL_SPEED := 3.0
+const MIN_BARS := 10
+const MAX_BARS := 200
+const MAX_ROOT := 100
+const MIN_BOLT_SPACING := 4
+const MAX_BOLT_SPACING := 80
+const MIN_BOLT_PERIOD := 40
+const MAX_BOLT_PERIOD := 2000
+const DEFAULT_RECT_ROUNDNESS := 0.68
+const MIN_CURVE_SAMPLES := 2
+const MAX_CURVE_SAMPLES := 32
+const MAX_RELEASE_MS := 3000
+const DEFAULT_BAR_RELEASE_MS := 130
+const MIN_DISPLAY := 0.1
+const MAX_DISPLAY := 3.0
+# Leave a strip to grab when the rest of the display is outside the viewport.
+const MIN_VISIBLE := MIN_DISPLAY * 0.5
+const COMMON_KEYS := ["background", "background_transparency", "photo_path", "use_photo", "expanded"]
+const MIDI_KEYS := [
+	"mode", "single", "colors", "fall_speed", "tile_transparency", "key_mode", "key_brightness",
+	"key_custom", "monochrome_strength", "key_depth", "show_octaves", "muted",
+]
+const SHAPE_KEYS := [
+	"bar_type", "bar_rotation", "bar_inverted", "bar_width", "bar_shape", "bolt_spacing", "bolt_variation", "bolt_period_ms",
+] + ROUNDNESS_KEYS
+const AUDIO_KEYS := SHAPE_KEYS + [
+	"bar_count", "bar_root", "bar_mode", "bar_color", "bar_transparency", "show_frequencies", "show_reflection",
+	"bar_low_color", "bar_low_transparency", "bar_high_color", "bar_high_transparency",
+	"show_curve", "curve_samples", "curve_mode", "curve_overrides",
+	"bar_peak_height", "curve_peak_height", "bar_release_ms", "curve_release_ms",
+	"display_x", "display_y", "display_width", "display_height",
+]
+const SAVED_KEYS := COMMON_KEYS + MIDI_KEYS + AUDIO_KEYS
+const PALETTE := [
+	"96caff", "ffb69f", "bba6ff", "76e1ca", "ffda8a", "e998c7", "8fe2ff", "d5ea98",
+	"99a1ff", "ff949d", "6dcead", "ffc185", "ce91f8", "9bcbe0", "f0a896", "f0f1f6",
+]
+
+var mode := Mode.SINGLE
+var single := Color("ecedf0")
+var colors := PackedColorArray()
+var fall_speed := 1.0:
+	set(value):
+		fall_speed = clampf(value, MIN_FALL_SPEED, MAX_FALL_SPEED)
+var tile_transparency := 0.0
+var key_mode := KeyMode.TILE
+var key_brightness := 0.0:
+	set(value):
+		key_brightness = clampf(value, -1.0, 1.0)
+var key_custom := Color("96caff")
+var monochrome_strength := 0.18:
+	set(value):
+		monochrome_strength = clampf(value, 0.0, 1.0)
+var key_depth := true
+var show_octaves := true
+var bar_type := BarType.LINEAR
+var bar_rotation := 0:
+	set(value):
+		bar_rotation = clampi(value, 0, 360)
+var bar_inverted := false
+var bar_width := 0.78:
+	set(value):
+		bar_width = clampf(value, 0.0, 1.0)
+var bar_shape := BarShape.RECTANGLE
+var rect_roundness := DEFAULT_RECT_ROUNDNESS:
+	set(value):
+		rect_roundness = clampf(value, 0.0, 1.0)
+var triangle_roundness := 0.0:
+	set(value):
+		triangle_roundness = clampf(value, 0.0, 1.0)
+var diamond_roundness := 0.0:
+	set(value):
+		diamond_roundness = clampf(value, 0.0, 1.0)
+var bolt_spacing := 16:
+	set(value):
+		bolt_spacing = clampi(value, MIN_BOLT_SPACING, MAX_BOLT_SPACING)
+var bolt_variation := 0.45:
+	set(value):
+		bolt_variation = clampf(value, 0.0, 1.0)
+var bolt_period_ms := 140:
+	set(value):
+		bolt_period_ms = clampi(value, MIN_BOLT_PERIOD, MAX_BOLT_PERIOD)
+var bar_count := 64:
+	set(value):
+		bar_count = clampi(value, MIN_BARS, MAX_BARS)
+var bar_root := 6:
+	set(value):
+		bar_root = clampi(value, 0, MAX_ROOT)
+var bar_peak_height := 1.0:
+	set(value):
+		bar_peak_height = clampf(value, 0.0, 1.0)
+var bar_release_ms := DEFAULT_BAR_RELEASE_MS:
+	set(value):
+		bar_release_ms = clampi(value, 0, MAX_RELEASE_MS)
+var bar_mode := BarMode.SINGLE
+var bar_color := Color("76e1ca")
+var bar_transparency := 0.0
+var bar_low_color := Color("99a1ff")
+var bar_low_transparency := 0.3
+var bar_high_color := Color("76e1ca")
+var bar_high_transparency := 0.0
+var show_frequencies := true
+var show_reflection := true
+var show_curve := false
+var curve_mode := BarMode.SINGLE
+var curve_peak_height := 1.0:
+	set(value):
+		curve_peak_height = clampf(value, 0.0, 1.0)
+var curve_release_ms := 1000:
+	set(value):
+		curve_release_ms = clampi(value, 0, MAX_RELEASE_MS)
+var curve_samples := 12:
+	set(value):
+		curve_samples = clampi(value, MIN_CURVE_SAMPLES, MAX_CURVE_SAMPLES)
+# Missing entries follow the matching bar swatch, even after it changes.
+var curve_overrides := {}
+# Position spans the full panning range. 50% always centers, even at 100% size.
+var display_x := 0.5
+var display_y := 0.5
+var display_width := 0.86:
+	set(value):
+		display_width = clampf(value, MIN_DISPLAY, MAX_DISPLAY)
+var display_height := 0.68:
+	set(value):
+		display_height = clampf(value, MIN_DISPLAY, MAX_DISPLAY)
+var background := Color("151619")
+var background_transparency := 0.0
+var photo_path := ""
+var use_photo := false
+var photo: ImageTexture
+var muted := {}
+var expanded := {}
+
+
+func _init() -> void:
+	for color in PALETTE:
+		colors.append(Color(color))
+
+
+func curve_color(key: String) -> Color:
+	var custom = curve_overrides.get(key)
+	if custom is Color:
+		return custom
+	match key:
+		"curve_low_color":
+			return bar_low_color
+		"curve_high_color":
+			return bar_high_color
+		_:
+			return bar_color if bar_mode == BarMode.SINGLE else bar_high_color
+
+
+func curve_tint(band: float, overall: float) -> Color:
+	if curve_mode == BarMode.SINGLE:
+		return curve_color("curve_color")
+	var level := overall if curve_mode == BarMode.GLOBAL else band
+	return curve_color("curve_low_color").lerp(curve_color("curve_high_color"), clampf(level, 0.0, 1.0))
+
+
+func bar_tint(band: float, overall: float) -> Color:
+	if bar_mode == BarMode.SINGLE:
+		return Color(bar_color, 1.0 - bar_transparency)
+	var level := overall if bar_mode == BarMode.GLOBAL else band
+	var low := Color(bar_low_color, 1.0 - bar_low_transparency)
+	var high := Color(bar_high_color, 1.0 - bar_high_transparency)
+	return low.lerp(high, clampf(level, 0.0, 1.0))
+
+
+func tile_color(track: int) -> Color:
+	if mode == Mode.SINGLE:
+		return single
+	if mode == Mode.TRACK and track < colors.size():
+		return colors[track]
+	return Color(PALETTE[track % PALETTE.size()])
+
+
+func key_color(black: bool, track := -1) -> Color:
+	var base := Color("18191b") if black else Color("eeeff0")
+	if track < 0:
+		return base
+	if key_mode == KeyMode.MONOCHROME:
+		return base.lightened(monochrome_strength) if black else base.darkened(monochrome_strength)
+	var pressed := key_custom
+	if key_mode == KeyMode.TILE:
+		var tile := tile_color(track)
+		pressed = tile.darkened(-key_brightness) if key_brightness < 0 else tile.lightened(key_brightness)
+	return base.lerp(pressed, 1.0 - tile_transparency)
+
+
+func load_photo(path: String) -> bool:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return false
+	var image := Image.load_from_file(path)
+	if not image or image.is_empty():
+		return false
+	photo = ImageTexture.create_from_image(image)
+	photo_path = ProjectSettings.globalize_path(path)
+	use_photo = true
+	return true
+
+
+func save_to(config: ConfigFile, section: String) -> void:
+	config.set_value(section, "display_pan", true)
+	for key in SAVED_KEYS:
+		config.set_value(section, key, get(key))
+
+
+func load_from(config: ConfigFile, section: String) -> void:
+	load_values(config, section)
+	if not config.has_section_key(section, "display_pan") and (
+			config.has_section_key(section, "display_x") or config.has_section_key(section, "display_y")):
+		upgrade_display_position()
+	if use_photo and not load_photo(photo_path):
+		use_photo = false
+
+
+func upgrade_display_position() -> void:
+	# Old positions were fractions of the unused space, which vanished at 100%.
+	var extent := Vector2(display_width, display_height)
+	var offset := (Vector2.ONE - extent) * Vector2(display_x, display_y)
+	set_display_origin(offset)
+
+
+func display_origin() -> Vector2:
+	var extent := Vector2(display_width, display_height)
+	var travel := extent + Vector2.ONE * (1.0 - 2.0 * MIN_VISIBLE)
+	return (Vector2.ONE - extent) * 0.5 + (Vector2(display_x, display_y) - Vector2.ONE * 0.5) * travel
+
+
+func set_display_origin(offset: Vector2) -> void:
+	var extent := Vector2(display_width, display_height)
+	var travel := extent + Vector2.ONE * (1.0 - 2.0 * MIN_VISIBLE)
+	var pan := (offset - (Vector2.ONE - extent) * 0.5) / travel + Vector2.ONE * 0.5
+	display_x = clampf(pan.x, 0.0, 1.0)
+	display_y = clampf(pan.y, 0.0, 1.0)
+
+
+func load_values(config: ConfigFile, section: String) -> void:
+	for key in SAVED_KEYS:
+		var value = config.get_value(section, key, get(key))
+		if typeof(value) != typeof(get(key)):
+			continue
+		if key == "mode" and not value in Mode.values():
+			continue
+		if key in ["bar_mode", "curve_mode"] and not value in BarMode.values():
+			continue
+		if key == "bar_type" and not value in BarType.values():
+			continue
+		if key == "bar_shape" and not value in BarShape.values():
+			continue
+		# Older profiles automatically saved the old default, even if untouched.
+		if key == "curve_release_ms" and value == 390 and not config.has_section_key(section, "curve_peak_height"):
+			continue
+		if key == "key_mode" and not value in KeyMode.values():
+			if value in [1, 2]:
+				key_mode = KeyMode.TILE
+				key_brightness = -0.35 if value == 1 else 0.35
+			continue
+		if key == "colors" and value.size() != PALETTE.size():
+			continue
+		set(key, value)
+	tile_transparency = clampf(tile_transparency, 0.0, 1.0)
+	bar_transparency = clampf(bar_transparency, 0.0, 1.0)
+	bar_low_transparency = clampf(bar_low_transparency, 0.0, 1.0)
+	bar_high_transparency = clampf(bar_high_transparency, 0.0, 1.0)
+	background_transparency = clampf(background_transparency, 0.0, 1.0)
+	display_x = clampf(display_x, 0.0, 1.0)
+	display_y = clampf(display_y, 0.0, 1.0)

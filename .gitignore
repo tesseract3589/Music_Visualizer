@@ -1,0 +1,6 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Private development audio and MIDI, excluded from distribution.
+/DevSamples/

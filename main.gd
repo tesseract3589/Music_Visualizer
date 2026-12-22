@@ -1,0 +1,363 @@
+extends Control
+
+const Song = preload("res://music/song.gd")
+const MidiReader = preload("res://music/midi_reader.gd")
+const MidiWriter = preload("res://music/midi_writer.gd")
+const AutoSync = preload("res://music/auto_sync.gd")
+const AudioLoader = preload("res://music/audio_loader.gd")
+const Preferences = preload("res://preferences.gd")
+const SceneType = preload("res://resources/scene_type.gd")
+const ScenePreset = preload("res://scene_preset.gd")
+const MIDI_PATTERN := "*.mid, *.midi"
+
+@export var scene_types: Array[SceneType] = []
+var messages := preload("res://resources/messages.tres")
+var roll
+@onready var playback := $Playback
+@onready var toolbar := $Toolbar
+var preferences := Preferences.new()
+var _dialog: FileDialog
+var _save_dialog: FileDialog
+var _preset_dialog: FileDialog
+var _current_scene: SceneType
+var _file_kind := ""
+var _original: Song
+var _source: MidiReader
+var _alignment: AutoSync
+var _before_sync := 0.0
+var _job: AutoSync
+var _worker := Thread.new()
+var _save_timer := Timer.new()
+
+
+func _ready() -> void:
+	get_window().min_size = Vector2i(840, 480)
+	preferences.load_preferences()
+	_save_timer.one_shot = true
+	_save_timer.wait_time = 0.25
+	_save_timer.timeout.connect(_save_preferences)
+	add_child(_save_timer)
+	toolbar.configure(preferences, playback, scene_types)
+	toolbar.scene_requested.connect(switch_scene)
+	toolbar.open_requested.connect(open_dialog)
+	toolbar.sync_requested.connect(_toggle_sync)
+	toolbar.save_requested.connect(_open_save_dialog)
+	toolbar.preset_requested.connect(_open_preset_dialog)
+	toolbar.detach_requested.connect(_detach_audio)
+	toolbar.updated.connect(_settings_changed)
+	_dialog = FileDialog.new()
+	_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_dialog.use_native_dialog = true
+	_dialog.file_selected.connect(_on_file_selected)
+	add_child(_dialog)
+	_save_dialog = FileDialog.new()
+	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_save_dialog.use_native_dialog = true
+	_save_dialog.title = messages.save_midi
+	_save_dialog.add_filter(MIDI_PATTERN, "MIDI")
+	_save_dialog.file_selected.connect(_on_save_selected)
+	add_child(_save_dialog)
+	_preset_dialog = FileDialog.new()
+	_preset_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_preset_dialog.use_native_dialog = true
+	_preset_dialog.add_filter("*.json", messages.preset_filter)
+	_preset_dialog.file_selected.connect(_on_preset_selected)
+	add_child(_preset_dialog)
+	get_window().files_dropped.connect(_files_dropped)
+	var initial := scene_types[0]
+	for scene in scene_types:
+		if scene.id == preferences.scene_id:
+			initial = scene
+			break
+	switch_scene(initial)
+	_restore_files()
+
+
+func switch_scene(scene: SceneType) -> void:
+	toolbar.close_menu()
+	if roll and preferences.scene_id == scene.id:
+		return
+	var song: Song
+	if roll:
+		song = roll.song
+		remove_child(roll)
+		roll.queue_free()
+	preferences.select_scene(scene.id)
+	_current_scene = scene
+	playback.set_audio_only(scene.audio_only)
+	roll = scene.renderer.instantiate()
+	roll.prefs = preferences.scene
+	if scene.audio_only:
+		roll.preview_top = toolbar.CONTENT_TOP
+		roll.layout_changed.connect(_settings_changed)
+		roll.layout_changed.connect(toolbar.refresh_display_settings)
+		toolbar.display_wheel.connect(roll.layout.zoom_with_wheel)
+	add_child(roll)
+	move_child(roll, 0)
+	if song:
+		roll.set_song(song)
+		roll.time = playback.audio_time if scene.audio_only else playback.midi_time
+		_save_timer.start()
+	toolbar.set_scene_type(scene)
+
+
+func _restore_files() -> void:
+	var midi := preferences.midi_path
+	var audio := preferences.audio_path
+	var missing := PackedStringArray()
+	if midi.is_empty() or not FileAccess.file_exists(midi) or not load_path("midi", midi):
+		if not midi.is_empty():
+			missing.append(messages.midi_name)
+		_show_preview()
+	if not audio.is_empty():
+		if FileAccess.file_exists(audio) and load_path("audio", audio):
+			if missing.is_empty():
+				playback.set_offset(preferences.audio_offset)
+		else:
+			missing.append(messages.audio_name)
+	if not missing.is_empty():
+		toolbar.show_error(messages.restore_failed.format({"files": " / ".join(missing)}))
+
+
+func _show_preview() -> void:
+	var preview := Song.new()
+	preview.make_preview()
+	_set_song(preview, "")
+
+
+func _settings_changed() -> void:
+	roll.queue_redraw()
+	_save_timer.start()
+
+
+func _save_preferences() -> void:
+	preferences.audio_path = playback.audio_path
+	# On restart the original MIDI is loaded without the temporary sync map.
+	preferences.audio_offset = _before_sync if _alignment else playback.offset
+	preferences.save_preferences()
+
+
+func _process(delta: float) -> void:
+	if _job:
+		_poll_sync()
+	playback.advance(delta)
+	if playback.audio_only:
+		roll.update_audio(playback, toolbar.visible, delta)
+	elif roll.time != playback.midi_time:
+		roll.time = playback.midi_time
+		roll.queue_redraw()
+	if toolbar.visible:
+		toolbar.refresh_playback()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	match event.keycode:
+		KEY_F1:
+			toolbar.close_menu()
+			toolbar.visible = not toolbar.visible
+		KEY_ESCAPE:
+			toolbar.go_back()
+		KEY_SPACE:
+			playback.toggle()
+		KEY_HOME:
+			playback.seek_to(0.0)
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _set_song(song: Song, path: String, source: MidiReader = null) -> void:
+	_cancel_sync()
+	_alignment = null
+	_source = source
+	preferences.set_midi(ProjectSettings.globalize_path(path) if source else "")
+	_original = song if not path.is_empty() else null
+	toolbar.set_sync_status(false)
+	playback.set_duration(song.duration)
+	roll.set_song(song)
+	toolbar.set_song(song.tracks, path.get_file())
+
+
+func _toggle_sync() -> void:
+	if _job:
+		_cancel_sync()
+		return
+	if not _original or not playback.stream:
+		return
+	if roll.song != _original:
+		_apply_timing(_original, _before_sync)
+		return
+	_job = AutoSync.new()
+	if _worker.start(_job.run.bind(_original, playback.stream)) != OK:
+		_job = null
+		toolbar.show_error(messages.sync_start_failed)
+		return
+	toolbar.set_sync_status(false, 0)
+
+
+func _poll_sync() -> void:
+	if _worker.is_alive():
+		toolbar.set_sync_status(false, _job.percent())
+		return
+	var result: Song = _worker.wait_to_finish()
+	var reason := _job.error
+	_alignment = _job if result else null
+	_job = null
+	if not result:
+		toolbar.set_sync_status(false)
+		toolbar.show_file_message(reason if reason else messages.sync_failed)
+		return
+	_before_sync = playback.offset
+	_apply_timing(result, 0.0)
+
+
+func _apply_timing(song: Song, offset: float) -> void:
+	if song == _original:
+		_alignment = null
+	playback.update_timing(song.duration, offset)
+	roll.set_song(song)
+	roll.time = playback.audio_time if playback.audio_only else playback.midi_time
+	toolbar.set_sync_status(song != _original)
+
+
+func _cancel_sync() -> void:
+	if not _job:
+		return
+	_job.cancel()
+	_worker.wait_to_finish()
+	_job = null
+	toolbar.set_sync_status(false)
+
+
+func _reset_sync() -> void:
+	_cancel_sync()
+	if _original and roll.song != _original:
+		_apply_timing(_original, 0.0)
+	toolbar.set_sync_status(false)
+
+
+func _detach_audio() -> void:
+	_reset_sync()
+	playback.detach()
+	toolbar.refresh_file_label()
+	_save_timer.start()
+
+
+func _exit_tree() -> void:
+	if _job:
+		_job.cancel()
+		_worker.wait_to_finish()
+	if preferences.scene:
+		_save_preferences()
+
+
+func open_dialog(kind: String) -> void:
+	_file_kind = kind
+	_dialog.title = messages.get("open_" + kind)
+	_dialog.clear_filters()
+	match kind:
+		"photo":
+			_dialog.add_filter("*.png, *.jpg, *.jpeg, *.webp, *.bmp", messages.image_filter)
+		"audio":
+			_dialog.add_filter("*." + ", *.".join(AudioLoader.EXTENSIONS), messages.audio_formats)
+		"midi":
+			_dialog.add_filter(MIDI_PATTERN, "MIDI")
+	_dialog.current_file = ""
+	_dialog.popup_centered_ratio(0.75)
+
+
+func _open_preset_dialog(saving: bool) -> void:
+	var fields := {"scene": _current_scene.title}
+	_preset_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
+	_preset_dialog.title = (messages.preset_save_title if saving else messages.preset_load_title).format(fields)
+	_preset_dialog.current_file = messages.preset_name.format(fields).validate_filename() + ".json" if saving else ""
+	_preset_dialog.popup_centered_ratio(0.75)
+
+
+func _on_preset_selected(path: String) -> void:
+	var preset := ScenePreset.new()
+	if _preset_dialog.file_mode == FileDialog.FILE_MODE_SAVE_FILE:
+		preset.save_file(path, _current_scene, preferences.scene)
+		toolbar.show_preset_result(preset.message)
+		return
+	var settings := preset.load_file(path, _current_scene, roll.song.tracks.size())
+	if settings:
+		preferences.apply_scene_settings(settings)
+		_settings_changed()
+	toolbar.show_preset_result(preset.message, settings != null)
+
+
+func _suggested_midi_path() -> String:
+	var stem := preferences.midi_path.get_basename() + "_Synced"
+	var path := stem + ".mid"
+	var index := 2
+	while FileAccess.file_exists(path):
+		path = "%s_%d.mid" % [stem, index]
+		index += 1
+	return path
+
+
+func _open_save_dialog() -> void:
+	if not _alignment or not _source:
+		return
+	_save_dialog.current_path = _suggested_midi_path()
+	_save_dialog.popup_centered_ratio(0.75)
+
+
+func _on_save_selected(path: String) -> void:
+	if not _alignment or not _source:
+		return
+	var writer := MidiWriter.new()
+	if writer.save_new(path, _source, _alignment, playback.offset):
+		toolbar.show_file_message(messages.midi_saved)
+	else:
+		toolbar.show_file_message(writer.error)
+
+
+func _on_file_selected(path: String) -> void:
+	if load_path(_file_kind, path) and not playback.audio_only and _file_kind != "photo" and _original and playback.stream:
+		toolbar.show_files()
+
+
+func load_path(kind: String, path: String) -> bool:
+	match kind:
+		"midi":
+			var reader := MidiReader.new()
+			var song := reader.read_file(path)
+			if not song:
+				toolbar.show_error(reader.error)
+				return false
+			_set_song(song, path, reader)
+		"audio":
+			if not playback.attach(path):
+				toolbar.show_error(messages.audio_failed)
+				return false
+			_reset_sync()
+			toolbar.close_menu()
+			toolbar.refresh_file_label()
+		"photo":
+			if not preferences.scene.load_photo(path):
+				toolbar.show_error(messages.photo_failed)
+				return false
+			toolbar.photo_changed()
+		_:
+			return false
+	_save_timer.start()
+	return true
+
+
+func _files_dropped(paths: PackedStringArray) -> void:
+	for path in paths:
+		var extension := path.get_extension().to_lower()
+		match extension:
+			"mid", "midi":
+				if not playback.audio_only:
+					load_path("midi", path)
+			_ when extension in AudioLoader.EXTENSIONS:
+				load_path("audio", path)
+			"png", "jpg", "jpeg", "webp", "bmp":
+				load_path("photo", path)

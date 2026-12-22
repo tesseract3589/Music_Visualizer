@@ -1,0 +1,40 @@
+[gd_resource type="Resource" format=3 uid="uid://cn43c4chxw0rp"]
+
+[ext_resource type="Script" uid="uid://bk7mag5uympnn" path="res://resources/scene_type.gd" id="1"]
+[ext_resource type="Script" uid="uid://ddeaq6r7846sy" path="res://resources/settings_category.gd" id="2"]
+[ext_resource type="PackedScene" path="res://piano_drop/piano_drop.tscn" id="3"]
+[ext_resource type="Texture2D" uid="uid://dubbfraaqc8v6" path="res://assets/icons/piano_drop.svg" id="4"]
+
+[sub_resource type="Resource" id="Tiles"]
+script = ExtResource("2")
+id = "tiles"
+title = "타일 설정"
+expanded_by_default = true
+settings = Array[String](["tile_color", "fall_speed", "tile_transparency"])
+
+[sub_resource type="Resource" id="Tracks"]
+script = ExtResource("2")
+id = "tracks"
+title = "트랙 설정"
+settings = Array[String](["tracks"])
+
+[sub_resource type="Resource" id="Keyboard"]
+script = ExtResource("2")
+id = "keyboard"
+title = "건반 설정"
+expanded_by_default = true
+settings = Array[String](["key_color", "key_brightness", "monochrome_strength", "key_depth", "show_octaves"])
+
+[sub_resource type="Resource" id="Background"]
+script = ExtResource("2")
+id = "background"
+title = "배경 설정"
+settings = Array[String](["background", "background_transparency"])
+
+[resource]
+script = ExtResource("1")
+id = "piano_drop"
+title = "피아노 드롭"
+icon = ExtResource("4")
+renderer = ExtResource("3")
+categories = Array[ExtResource("2")]([SubResource("Tiles"), SubResource("Tracks"), SubResource("Keyboard"), SubResource("Background")])

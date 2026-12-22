@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://dby8hdjclf0fa"]
+
+[ext_resource type="Script" uid="uid://dmexee70wrcoe" path="res://main.gd" id="1"]
+[ext_resource type="Script" uid="uid://bk7mag5uympnn" path="res://resources/scene_type.gd" id="2"]
+[ext_resource type="Script" uid="uid://dwvh35nls132j" path="res://music/playback.gd" id="3"]
+[ext_resource type="Script" uid="uid://c3hkxsdeeexpv" path="res://ui/toolbar.gd" id="4"]
+[ext_resource type="Resource" path="res://resources/piano_drop.tres" id="5"]
+[ext_resource type="Resource" path="res://resources/frequency_bars.tres" id="6"]
+
+[node name="Visualizer2D" type="Control" unique_id=1335632550]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+scene_types = Array[ExtResource("2")]([ExtResource("5"), ExtResource("6")])
+
+[node name="Playback" type="AudioStreamPlayer" parent="." unique_id=155540249]
+script = ExtResource("3")
+
+[node name="Toolbar" type="Control" parent="." unique_id=811489722]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4")
