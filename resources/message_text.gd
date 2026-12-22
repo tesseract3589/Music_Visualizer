@@ -9,6 +9,8 @@ extends Resource
 @export_multiline var open_midi: String
 @export_multiline var open_audio: String
 @export_multiline var open_photo: String
+## 두 파일 모두 복원하지 못했을 때 {midi}와 {audio}로 파일 종류를 표시합니다.
+@export var restore_pair: String
 ## {files}에는 복원하지 못한 파일의 종류가 들어갑니다.
 @export_multiline var restore_failed: String
 @export_multiline var audio_failed: String
@@ -46,6 +48,10 @@ extends Resource
 @export_group("트랙과 예제")
 ## {number}는 MIDI 채널 번호입니다.
 @export_multiline var channel_name: String
+## MIDI 포트가 명시된 곡의 {port}와 {number}는 1부터 표시합니다.
+@export_multiline var port_channel_name: String
+## {name}은 원래 트랙 이름, {channel}은 포트와 채널 표기입니다.
+@export_multiline var track_channel_name: String
 ## 트랙 이름이 없을 때 사용합니다. {number}는 트랙 번호입니다.
 @export_multiline var track_name: String
 ## 색상 편집창에 표시합니다. {number}는 두 자리 트랙 번호입니다.
@@ -84,6 +90,10 @@ extends Resource
 
 @export_group("MIDI 저장")
 @export_multiline var save_midi: String
+## {filename}은 확장자를 뺀 원본 이름입니다. .mid는 자동으로 붙습니다.
+@export var synced_midi_name: String
+## 이름이 겹치면 {filename}에 위에서 만든 이름을, {number}에 2부터 시작하는 번호를 넣습니다.
+@export var numbered_midi_name: String
 @export_multiline var midi_saved: String
 @export_multiline var midi_exists: String
 @export_multiline var midi_create: String

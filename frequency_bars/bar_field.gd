@@ -2,6 +2,7 @@ extends Control
 
 ## The same axis positions the bars, curve, reflections and frequency ticks.
 const Settings = preload("res://scene_settings.gd")
+const FastRandom = preload("res://effects/fast_random.gd")
 const DisplayLayout = preload("res://frequency_bars/display_layout.gd")
 const SHADER = preload("res://frequency_bars/bar_field.gdshader")
 const CURVE_SHADER = preload("res://frequency_bars/bar_curve.gdshader")
@@ -21,7 +22,6 @@ var _segments := 0
 var _samples := 0
 var _closed := false
 var _config := []
-var _noise: ImageTexture
 # RGBA on row 0, length, reflection strength and independent curve level on row 1.
 var _data := Image.create_empty(Settings.MAX_BARS, 2, false, Image.FORMAT_RGBAF)
 var _bands := ImageTexture.create_from_image(_data)
@@ -35,6 +35,7 @@ func _init() -> void:
 	add_child(curve)
 	_shader.shader = SHADER
 	_shader.set_shader_parameter("bands", _bands)
+	_shader.set_shader_parameter("noise_table", FastRandom.texture())
 	_shader.set_shader_parameter("default_roundness", Settings.DEFAULT_RECT_ROUNDNESS)
 	bars.material = _shader
 	_line.shader = CURVE_SHADER
@@ -43,7 +44,7 @@ func _init() -> void:
 
 
 func set_pattern(pattern: int) -> void:
-	_shader.set_shader_parameter("pattern", pattern)
+	_shader.set_shader_parameter("pattern", pattern & FastRandom.MASK)
 
 
 func configure(area: Rect2, prefs: Settings) -> void:
@@ -78,16 +79,6 @@ func configure(area: Rect2, prefs: Settings) -> void:
 	_shader.set_shader_parameter("shape", prefs.bar_shape)
 	_shader.set_shader_parameter("reflection", prefs.show_reflection)
 	if prefs.bar_shape == Settings.BarShape.LIGHTNING:
-		if not _noise:
-			# A small reusable noise table replaces per-pixel random number generation.
-			var rng := RandomNumberGenerator.new()
-			var values := PackedInt32Array()
-			values.resize(4096)
-			for i in values.size():
-				values[i] = rng.randi()
-			var image := Image.create_from_data(256, 16, false, Image.FORMAT_RGBA8, values.to_byte_array())
-			_noise = ImageTexture.create_from_image(image)
-			_shader.set_shader_parameter("noise_table", _noise)
 		_shader.set_shader_parameter("spacing", prefs.bolt_spacing)
 		_shader.set_shader_parameter("variation", prefs.bolt_variation)
 	else:

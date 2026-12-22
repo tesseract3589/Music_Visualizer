@@ -12,6 +12,7 @@ const FONT = preload("res://assets/font/GhostyRoundGhost-Regular.ttf")
 const TICKS := [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
 var messages := preload("res://resources/messages.tres")
+var formats := preload("res://resources/formats.tres")
 var prefs: SceneSettings
 var song: Song
 var time := 0.0
@@ -286,7 +287,7 @@ func _draw_scale(ink: Color) -> void:
 			if absf(normal.x) > 0.4:
 				second = _frequency_text(TICKS.back())
 			else:
-				label += " · " + _frequency_text(TICKS.back())
+				label = formats.frequency_pair.format({"low": label, "high": _frequency_text(TICKS.back())})
 		var extent := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		if second:
 			extent.x = maxf(extent.x, FONT.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
@@ -308,7 +309,9 @@ func _draw_scale(ink: Color) -> void:
 
 
 func _frequency_text(hz: int) -> String:
-	return "%d Hz" % hz if hz < 1000 else "%d kHz" % (hz / 1000)
+	if hz < 1000:
+		return formats.hertz.format({"value": hz})
+	return formats.kilohertz.format({"value": floori(hz / 1000.0)})
 
 
 func _frequency_label(label: String, origin: Vector2, ink: Color) -> void:

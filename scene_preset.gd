@@ -3,7 +3,7 @@ extends RefCounted
 const SceneSettings = preload("res://scene_settings.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const FORMAT := "music_visualizer.scene_preset"
-const VERSION := 3
+const VERSION := 10
 const MAX_BYTES := 1024 * 1024
 
 var messages := preload("res://resources/messages.tres")
@@ -56,7 +56,7 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	var data: Dictionary = json.data
 	if not data.get("format") is String or data.format != FORMAT:
 		return null
-	if not _number(data.get("version")) or data.version not in [1.0, 2.0, float(VERSION)]:
+	if not _number(data.get("version")) or data.version != floor(data.version) or data.version < 1 or data.version > VERSION:
 		message = messages.preset_version
 		return null
 	if not data.get("scene_id") is String or data.scene_id.is_empty() or not data.get("scene_title") is String:
@@ -74,6 +74,27 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	# Version 1 predates the bar layout and shape controls.
 	if data.version == 1 and scene.audio_only:
 		for key in SceneSettings.SHAPE_KEYS:
+			keys.erase(key)
+	# Lightning controls first appeared on bars in v2 and on drop tails in v6.
+	if data.version < (2 if scene.audio_only else 6):
+		for key in SceneSettings.BOLT_KEYS:
+			keys.erase(key)
+	if data.version < 4 and not scene.audio_only:
+		keys.erase("tile_width")
+	if data.version < 5 and not scene.audio_only:
+		for key in SceneSettings.TILE_SHAPE_KEYS:
+			keys.erase(key)
+	if data.version < 7 and not scene.audio_only:
+		for key in SceneSettings.IMPACT_KEYS:
+			keys.erase(key)
+	if data.version < 8 and not scene.audio_only:
+		for key in SceneSettings.SPARK_KEYS:
+			keys.erase(key)
+	if data.version < 9 and not scene.audio_only:
+		for key in SceneSettings.EFFECT_COLOR_KEYS:
+			keys.erase(key)
+	if data.version < 10 and not scene.audio_only:
+		for key in SceneSettings.IMPACT_SIZE_KEYS:
 			keys.erase(key)
 	if values.size() != keys.size():
 		return null
@@ -147,7 +168,7 @@ static func _decode(key: String, value, default_value, track_count: int):
 	if default_value is Color:
 		return _color(value)
 	if key == "colors":
-		if not value is Array or value.size() != SceneSettings.PALETTE.size():
+		if not value is Array:
 			return null
 		var colors := PackedColorArray()
 		for entry in value:

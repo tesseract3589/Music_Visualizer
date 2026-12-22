@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bk7mag5uympnn" path="res://resources/scene_type.gd" id="1"]
 [ext_resource type="Script" uid="uid://ddeaq6r7846sy" path="res://resources/settings_category.gd" id="2"]
-[ext_resource type="PackedScene" path="res://frequency_bars/frequency_bars.tscn" id="3"]
+[ext_resource type="PackedScene" uid="uid://bp1wima2fyqdg" path="res://frequency_bars/frequency_bars.tscn" id="3"]
 [ext_resource type="Texture2D" uid="uid://cu1no5quoqpyp" path="res://assets/icons/frequency_bars.svg" id="4"]
 
 [sub_resource type="Resource" id="Bars"]

@@ -110,8 +110,10 @@ func _read_track(song: Song) -> void:
 	var running := 0
 	var title := ""
 	var first_note := song.notes.size()
-	var held := {} # channel and pitch -> queue of overlapping note-ons
-	var channels: Array[int] = []
+	var held := {} # port, channel and pitch -> queue of overlapping note-ons
+	var port := 0
+	var has_port := false
+	var parts := {} # Only parts with note-ons get a visual row.
 	while _pos < _limit and _error_key.is_empty():
 		tick += _vlq()
 		var start := _pos
@@ -141,6 +143,9 @@ func _read_track(song: Song) -> void:
 			else:
 				if meta == 3:
 					title = _bytes.slice(_pos, _pos + mini(size, 256)).get_string_from_ascii().strip_edges()
+				elif meta == 0x21 and size == 1:
+					port = _bytes[_pos]
+					has_port = true
 				_pos += size
 				track.append(tick, _bytes.slice(start, _pos))
 			continue
@@ -156,9 +161,13 @@ func _read_track(song: Song) -> void:
 			_error_key = "midi_status"
 			return
 		var event := status >> 4
-		var channel := status & 15
+		var part := (port << 4) | (status & 15)
 		var key := _uint(1)
 		var value := 0 if event == 12 or event == 13 else _uint(1)
+		# Some exporters write an out-of-range instrument ID in the single
+		# program byte. Keep its delta time, but never re-emit the invalid ID.
+		if event == 12 and key > 127:
+			continue
 		if key > 127 or value > 127:
 			_error_key = "midi_data"
 			return
@@ -167,11 +176,10 @@ func _read_track(song: Song) -> void:
 		if event != 12 and event != 13:
 			message.append(value)
 		track.append(tick, message)
-		var id := channel * 128 + key
+		var id := part * 128 + key
 		if event == 9 and value > 0:
-			if channel not in channels:
-				channels.append(channel)
-			var note := Song.Note.new(key, channel, value, tick, -1)
+			parts[part] = 0
+			var note := Song.Note.new(key, part, value, tick, -1)
 			song.notes.append(note)
 			if not held.has(id):
 				held[id] = []
@@ -184,25 +192,27 @@ func _read_track(song: Song) -> void:
 				note.end = tick
 		elif event == 11 and (key == 120 or key == 123):
 			for k in held:
-				if (k >> 7) == channel:
+				if (k >> 7) == part:
 					for note in held[k]:
 						note.end = tick
 					held[k].clear()
 	track.end_tick = tick
 	if first_note == song.notes.size():
 		return
-	# Exclude conductor/empty tracks. A type 0 file multiplexes parts by channel.
-	var split := format == 0 and channels.size() > 1
-	var slot := song.tracks.size()
-	if split:
-		channels.sort()
-		for ch in channels:
-			song.tracks.append(messages.channel_name.format({"number": ch + 1}))
-	else:
-		song.tracks.append(title if title else messages.track_name.format({"number": slot + 1}))
+	# Keep physical tracks intact for export. Both formats may multiplex
+	# several ports/channels in one track or reuse a channel in another.
+	var ordered := parts.keys()
+	ordered.sort()
+	if title.is_empty() and format == 1 and ordered.size() > 1:
+		title = messages.track_name.format({"number": tracks.size()})
+	for part in ordered:
+		parts[part] = song.tracks.size()
+		var pattern := messages.port_channel_name if has_port else messages.channel_name
+		var channel := pattern.format({"port": (part >> 4) + 1, "number": (part & 15) + 1})
+		song.tracks.append(messages.track_channel_name.format({"name": title, "channel": channel}) if title else channel)
 	for i in range(first_note, song.notes.size()):
 		var note := song.notes[i]
-		note.track = slot + channels.find(note.track) if split else slot
+		note.track = parts[note.track]
 		if note.end < 0:
 			note.end = tick
 

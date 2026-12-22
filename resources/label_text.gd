@@ -1,5 +1,11 @@
 extends Resource
 
+@export_group("창과 상단 바")
+## 창에 표시되는 이름입니다. 프로젝트 이름과 사용자 설정 경로는 유지됩니다.
+@export var window_title: String
+## 상단 바 숨기기 버튼의 표시명입니다. 실제 단축키는 F1입니다.
+@export var hide_shortcut: String
+
 @export_group("공통 설정")
 @export var settings: String
 @export var ui: String
@@ -9,7 +15,6 @@ extends Resource
 @export var dark: String
 @export var reset_scene: String
 @export var offset: String
-@export var seconds: String
 
 @export_group("배경 설정")
 @export var background: String
@@ -27,6 +32,17 @@ extends Resource
 @export var fall_speed: String
 @export var tile_opacity: String
 
+@export_group("타일 모양")
+@export var tile_width: String
+@export var tile_shape: String
+@export var tile_roundness: String
+@export var drop: String
+@export var tile_tail: String
+@export var basic_tail: String
+@export var smoke: String
+@export var smoke_wavelength: String
+@export var smoke_period_ms: String
+
 @export_group("건반 설정")
 @export var key_mode: String
 @export var key_custom: String
@@ -36,6 +52,21 @@ extends Resource
 @export var monochrome_strength: String
 @export var key_depth: String
 @export var show_octaves: String
+
+@export_group("드롭 이펙트")
+@export var spark_color: String
+@export var spark_transparency: String
+@export var spark_count: String
+@export var spark_size: String
+@export var spark_height: String
+@export var spark_spread: String
+@export var spark_lifetime_ms: String
+@export var impact_color: String
+@export var impact_brightness: String
+@export var impact_width: String
+@export var impact_height: String
+@export var impact_attack_ms: String
+@export var impact_release_ms: String
 
 @export_group("막대 유형과 모양")
 @export var bar_type: String
@@ -50,13 +81,14 @@ extends Resource
 @export var diamond: String
 @export var lightning: String
 @export var bar_roundness: String
+
+@export_group("번개 공통 설정")
 @export var bolt_spacing: String
 @export var bolt_variation: String
 @export var bolt_period_ms: String
 
 @export_group("주파수 막대와 곡선")
 @export var bar_count: String
-@export var bar_count_unit: String
 @export var bar_root: String
 @export var peak_height: String
 @export var bar_release_ms: String
@@ -64,7 +96,6 @@ extends Resource
 @export var show_reflection: String
 @export var show_curve: String
 @export var curve_samples: String
-@export var curve_sample_unit: String
 @export var curve_release_ms: String
 
 @export_group("막대와 곡선 색상")

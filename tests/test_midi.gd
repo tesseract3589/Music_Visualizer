@@ -20,6 +20,7 @@ func _init() -> void:
 		assert(is_equal_approx(note.end, 0.5 if note.track == 0 else 1.0))
 	assert(song.first_at(0.4) == 0)
 	assert(song.first_at(1.1) == 3)
+	_check_parts()
 	# A tempo change halfway through a held note on another track.
 	var timed := ("4d546864000000060001000201e0" +
 		"4d54726b0000000c8360ff51030f424000ff2f00" +
@@ -80,6 +81,44 @@ func _init() -> void:
 		assert(is_equal_approx(song.notes[0].start, 0.8))
 	print("MIDI checks passed")
 	quit()
+
+
+func _check_parts() -> void:
+	var reader := Reader.new()
+	# Two out-of-range program bytes, including one with a nonzero delta.
+	# Identical pitches overlap on separate ports. A zero-velocity event
+	# on an unused channel must not create a row.
+	var keys := ("00ff03044b65797300ff21010000cb83009b3c64" +
+		"00ff210101009b3c6478cb83008b3c0000ff210100788b3c00" +
+		"0099000000913f6478813f0000ff2f00").hex_decode()
+	var ensemble := PackedByteArray()
+	for channel in 16:
+		ensemble.append_array(PackedByteArray([0, 0x90 | channel, 64, 90, 120, 0x80 | channel, 64, 0]))
+	ensemble.append_array("00ff2f00".hex_decode())
+	var file := "4d546864000000060001000301e0".hex_decode()
+	for track in ["00ff2f00".hex_decode(), keys, ensemble]:
+		file.append_array("4d54726b000000".hex_decode())
+		file.append(track.size())
+		file.append_array(track)
+	var song := reader.parse(file)
+	assert(song and song.tracks.size() == 19 and song.notes.size() == 19)
+	assert(reader.tracks.size() == 3 and reader.tracks[1].end_tick == 360)
+	assert(song.tracks[0].begins_with("Keys") and song.tracks[1] != song.tracks[2])
+	for index in 16:
+		var label := reader.messages.channel_name.format({"number": index + 1})
+		var title := reader.messages.track_name.format({"number": 3})
+		assert(song.tracks[3 + index] == reader.messages.track_channel_name.format({"name": title, "channel": label}))
+	var ends := {}
+	for note in song.notes:
+		ends[note.track] = note.end
+	assert(ends.size() == 19 and ends[1] == 0.25 and ends[2] == 0.125)
+	assert(ends[0] == 0.375 and ends[18] == 2.0)
+	assert("cb83" not in reader.tracks[1].data.hex_encode())
+	assert(_check_export(file, 0.25))
+	# Continue rejecting out-of-range note data and truncated messages.
+	var bad_note := "4d546864000000060000000101e04d54726b0000000800903c8300ff2f00".hex_decode()
+	assert(not reader.parse(bad_note) and reader.error == reader.messages.midi_data)
+	assert(not reader.parse("4d546864000000060000000101e04d54726b0000000600903c6400cb".hex_decode()))
 
 
 func _check_export(input: PackedByteArray, lead: float, audio_offset := 0.0) -> bool:

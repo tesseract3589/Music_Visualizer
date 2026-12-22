@@ -17,15 +17,17 @@ const Category = preload("res://resources/settings_category.gd")
 const SceneSettings = preload("res://scene_settings.gd")
 const Playback = preload("res://music/playback.gd")
 const Palette = preload("res://ui/palette.gd")
-const TIPS = preload("res://resources/tooltips.tres")
-const BAR_COLORS := ["bar_color", "bar_low_color", "bar_high_color"]
+const DIRECT_COLORS := ["bar_color", "bar_low_color", "bar_high_color", "spark_color", "impact_color"]
 const CURVE_COLORS := ["curve_color", "curve_low_color", "curve_high_color"]
 const PANEL_WIDTH := 390
 const CONTENT_TOP := 94.0
 const EXPAND := Control.SIZE_EXPAND_FILL
 
+# Read editable strings from the resource, without folding them into script constants.
+var TIPS := preload("res://resources/tooltips.tres")
 var messages := preload("res://resources/messages.tres")
 var captions := preload("res://resources/labels.tres")
+var formats := preload("res://resources/formats.tres")
 var _tile_modes := [captions.auto_color, captions.single_color, captions.track_color]
 var _color_modes := [captions.single, captions.global_color, captions.per_bar]
 var key_modes := {
@@ -88,6 +90,9 @@ func set_scene_type(scene: SceneType) -> void:
 func set_song(tracks: PackedStringArray, filename: String) -> void:
 	close_menu()
 	_tracks = tracks
+	for index in prefs.muted.keys():
+		if not index is int or index < 0 or index >= tracks.size():
+			prefs.muted.erase(index)
 	_filename = filename
 	_scroll = 0
 	refresh_file_label()
@@ -127,7 +132,7 @@ func _build_bar() -> void:
 	_button(row, "", player.seek_to.bind(0.0), TIPS.start, "start")
 	_play = _button(row, "", player.toggle, TIPS.play, "play", "Inverted")
 	_play.custom_minimum_size = Vector2(44, 44)
-	_time = _label(row, "0:00", true)
+	_time = _label(row, "", true)
 	_time.custom_minimum_size.x = 52
 	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_seek = _slider(row, 0, 1, 0.001, 0, TIPS.seek)
@@ -144,14 +149,14 @@ func _build_bar() -> void:
 		if _resume and player.time < player.duration and not player.running:
 			player.toggle()
 	)
-	_end = _label(row, "0:00", true)
+	_end = _label(row, "", true)
 	_end.custom_minimum_size.x = 52
 	_end.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_divider(row)
 	var settings := _button(row, captions.settings, _toggle.bind("settings"), TIPS.settings, "settings")
 	settings.custom_minimum_size.x = 106
 	_chevron(settings)
-	var hide := _button(row, "F1", _hide_bar, TIPS.hide, "", "Raised")
+	var hide := _button(row, captions.hide_shortcut, _hide_bar, TIPS.hide, "", "Raised")
 	hide.custom_minimum_size = Vector2(38, 30)
 	hide.add_theme_font_size_override("font_size", 14)
 	refresh_playback()
@@ -166,15 +171,11 @@ func refresh_playback() -> void:
 	_play.disabled = player.duration <= 0
 	_seek.editable = not _play.disabled
 	_play.icon = style.icon("pause" if player.running else "play")
-	_time.text = _stamp(player.time)
-	_end.text = _stamp(player.duration)
+	_time.text = formats.time_text(player.time)
+	_end.text = formats.time_text(player.duration)
 	if not _dragging:
 		_seek.max_value = maxf(0.001, player.duration)
 		_seek.set_value_no_signal(player.time)
-
-
-func _stamp(value: float) -> String:
-	return "%d:%02d" % [floori(value / 60), int(value) % 60]
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -314,16 +315,16 @@ func show_files() -> void:
 	title.size_flags_horizontal = EXPAND
 	title.tooltip_text = TIPS.offset
 	title.mouse_filter = MOUSE_FILTER_STOP
-	_offset_field = _edit(row, "%+.3f" % player.offset, TIPS.edit_offset, 110)
+	_offset_field = _edit(row, formats.decimal_text(player.offset, 3, true), TIPS.edit_offset, 110)
 	_offset_field.text_submitted.connect(func(_value: String): _offset_field.release_focus())
 	_offset_field.focus_exited.connect(_commit_offset)
-	_label(row, captions.seconds, true)
+	_label(row, formats.offset_seconds, true)
 	_button(row, "", _adjust.bind(0.0), TIPS.reset, "reset", "Raised")
 	_offset_slider = _slider(list, -10, 10, 0.001, player.offset, TIPS.offset)
 	_offset_slider.value_changed.connect(_adjust)
 	var nudges := _row(list)
 	for step in [0.1, 0.01, 0.001]:
-		var button := _button(nudges, "+" + str(step), _nudge.bind(step), TIPS.nudge, "", "Raised")
+		var button := _button(nudges, formats.decimal_text(step, -1, true), _nudge.bind(step), TIPS.nudge, "", "Raised")
 		button.size_flags_horizontal = EXPAND
 		button.gui_input.connect(_right_click.bind(step))
 
@@ -350,7 +351,7 @@ func set_sync_status(applied: bool, percent := -1) -> void:
 	if _sync_button:
 		_refresh_sync_button()
 		if percent < 0:
-			_offset_field.text = "%+.3f" % player.offset
+			_offset_field.text = formats.decimal_text(player.offset, 3, true)
 			_offset_slider.set_value_no_signal(player.offset)
 
 
@@ -408,8 +409,7 @@ func _detach() -> void:
 func _commit_offset() -> void:
 	if not is_instance_valid(_offset_field) or not _offset_field.is_inside_tree():
 		return
-	var text := _offset_field.text.strip_edges()
-	_adjust(text.to_float() if text.is_valid_float() else player.offset)
+	_adjust(formats.parse_offset(_offset_field.text, player.offset))
 
 
 func _right_click(event: InputEvent, step: float) -> void:
@@ -423,7 +423,7 @@ func _nudge(step: float) -> void:
 
 func _adjust(seconds: float) -> void:
 	player.set_offset(seconds)
-	_offset_field.text = "%+.3f" % player.offset
+	_offset_field.text = formats.decimal_text(player.offset, 3, true)
 	_offset_slider.set_value_no_signal(player.offset)
 	updated.emit()
 
@@ -515,6 +515,12 @@ func _fill_category(body: Control, category: Category) -> void:
 		_add_setting(rows, setting)
 
 
+func _uses_lightning() -> bool:
+	if _scene.audio_only:
+		return prefs.bar_shape == SceneSettings.BarShape.LIGHTNING
+	return prefs.tile_shape == SceneSettings.TileShape.DROP and prefs.tile_tail == SceneSettings.TileTail.LIGHTNING
+
+
 func _add_setting(parent: Control, setting: String) -> void:
 	match setting:
 		"bar_type":
@@ -524,7 +530,7 @@ func _add_setting(parent: Control, setting: String) -> void:
 		"bar_inverted":
 			_checkbox(parent, captions.bar_inverted, setting, TIPS.bar_inverted)
 		"bar_rotation":
-			_integer_setting(parent, captions.bar_rotation, setting, 0, 360, "°", TIPS.bar_rotation)
+			_integer_setting(parent, captions.bar_rotation, setting, 0, 360, formats.degrees, TIPS.bar_rotation)
 		"bar_width":
 			_percent_setting(parent, captions.bar_width, setting, TIPS.bar_width)
 		"bar_shape":
@@ -537,25 +543,25 @@ func _add_setting(parent: Control, setting: String) -> void:
 				var key: String = SceneSettings.ROUNDNESS_KEYS[prefs.bar_shape]
 				_percent_setting(parent, captions.bar_roundness, key, TIPS.bar_roundness)
 		"bolt_spacing":
-			if prefs.bar_shape == SceneSettings.BarShape.LIGHTNING:
+			if _uses_lightning():
 				_integer_setting(parent, captions.bolt_spacing, setting, SceneSettings.MIN_BOLT_SPACING,
-					SceneSettings.MAX_BOLT_SPACING, "px", TIPS.bolt_spacing)
+					SceneSettings.MAX_BOLT_SPACING, formats.pixels, TIPS.bolt_spacing)
 		"bolt_variation":
-			if prefs.bar_shape == SceneSettings.BarShape.LIGHTNING:
+			if _uses_lightning():
 				_percent_setting(parent, captions.bolt_variation, setting, TIPS.bolt_variation)
 		"bolt_period_ms":
-			if prefs.bar_shape == SceneSettings.BarShape.LIGHTNING:
+			if _uses_lightning():
 				_integer_setting(parent, captions.bolt_period_ms, setting, SceneSettings.MIN_BOLT_PERIOD,
-					SceneSettings.MAX_BOLT_PERIOD, "ms", TIPS.bolt_period_ms, 10)
+					SceneSettings.MAX_BOLT_PERIOD, formats.milliseconds, TIPS.bolt_period_ms, 10)
 		"bar_count":
-			_integer_setting(parent, captions.bar_count, setting, SceneSettings.MIN_BARS, SceneSettings.MAX_BARS, captions.bar_count_unit, TIPS.bar_count)
+			_integer_setting(parent, captions.bar_count, setting, SceneSettings.MIN_BARS, SceneSettings.MAX_BARS, formats.bar_count, TIPS.bar_count)
 		"bar_root":
-			_integer_setting(parent, captions.bar_root, setting, 0, SceneSettings.MAX_ROOT, "px", TIPS.bar_root)
+			_integer_setting(parent, captions.bar_root, setting, 0, SceneSettings.MAX_ROOT, formats.pixels, TIPS.bar_root)
 		"bar_peak_height", "curve_peak_height":
 			_percent_setting(parent, captions.peak_height, setting, TIPS.get(setting))
 		"bar_release_ms", "curve_release_ms":
 			var title: String = captions.get(setting)
-			_integer_setting(parent, title, setting, 0, SceneSettings.MAX_RELEASE_MS, "ms", TIPS.get(setting), 10)
+			_integer_setting(parent, title, setting, 0, SceneSettings.MAX_RELEASE_MS, formats.milliseconds, TIPS.get(setting), 10)
 		"bar_color":
 			_bar_colors(parent)
 		"show_frequencies":
@@ -568,7 +574,7 @@ func _add_setting(parent: Control, setting: String) -> void:
 			_curve_colors(parent)
 		"curve_samples":
 			_integer_setting(parent, captions.curve_samples, setting, SceneSettings.MIN_CURVE_SAMPLES,
-				SceneSettings.MAX_CURVE_SAMPLES, captions.curve_sample_unit, TIPS.curve_samples)
+				SceneSettings.MAX_CURVE_SAMPLES, formats.curve_samples, TIPS.curve_samples)
 		"display_x", "display_y":
 			var title: String = captions.get(setting)
 			_percent_setting(parent, title, setting, TIPS.display_position)
@@ -584,6 +590,29 @@ func _add_setting(parent: Control, setting: String) -> void:
 				_swatch(row, prefs.single, _palette.bind("single"))
 		"fall_speed":
 			_fall_speed(parent)
+		"tile_width":
+			_percent_setting(parent, captions.tile_width, setting, TIPS.tile_width)
+		"tile_shape":
+			var row := _setting_row(parent, captions.tile_shape)
+			_mode_button(row, [captions.rectangle, captions.diamond, captions.drop], prefs.tile_shape,
+				TIPS.tile_shape, [TIPS.tile_rectangle, TIPS.tile_diamond, TIPS.drop], _choose_option.bind(setting))
+		"tile_roundness":
+			if prefs.tile_shape != SceneSettings.TileShape.DROP:
+				var key: String = SceneSettings.TILE_ROUNDNESS_KEYS[prefs.tile_shape]
+				_percent_setting(parent, captions.tile_roundness, key, TIPS.tile_roundness)
+		"tile_tail":
+			if prefs.tile_shape == SceneSettings.TileShape.DROP:
+				var row := _setting_row(parent, captions.tile_tail)
+				_mode_button(row, [captions.basic_tail, captions.smoke, captions.lightning], prefs.tile_tail,
+					TIPS.tile_tail, [TIPS.basic_tail, TIPS.smoke, TIPS.lightning_tail], _choose_option.bind(setting))
+		"smoke_wavelength", "smoke_period_ms":
+			if prefs.tile_shape == SceneSettings.TileShape.DROP and prefs.tile_tail == SceneSettings.TileTail.SMOKE:
+				if setting == "smoke_wavelength":
+					_integer_setting(parent, captions.smoke_wavelength, setting, SceneSettings.MIN_SMOKE_WAVELENGTH,
+						SceneSettings.MAX_SMOKE_WAVELENGTH, formats.pixels, TIPS.smoke_wavelength, 2)
+				else:
+					_integer_setting(parent, captions.smoke_period_ms, setting, SceneSettings.MIN_SMOKE_PERIOD,
+						SceneSettings.MAX_SMOKE_PERIOD, formats.milliseconds, TIPS.smoke_period_ms, 50)
 		"tile_transparency":
 			_percent_setting(parent, captions.tile_opacity, setting, TIPS.tile_opacity)
 		"tracks":
@@ -604,6 +633,36 @@ func _add_setting(parent: Control, setting: String) -> void:
 			_checkbox(parent, captions.key_depth, setting, TIPS.key_depth)
 		"show_octaves":
 			_checkbox(parent, captions.show_octaves, setting, TIPS.show_octaves)
+		"spark_color", "impact_color":
+			var key := setting + "_mode"
+			var mode: int = prefs.get(key)
+			var row := _setting_row(parent, captions.get(setting))
+			_mode_button(row, [captions.tile_color, captions.key_custom], mode, TIPS.get(setting),
+				[TIPS.effect_tile, TIPS.effect_custom], _choose_option.bind(key))
+			if mode == SceneSettings.EffectColorMode.CUSTOM:
+				_swatch(row, prefs.get(setting), _palette.bind(setting))
+		"spark_transparency":
+			_percent_setting(parent, captions.spark_transparency, setting, TIPS.spark_transparency)
+		"impact_brightness", "impact_width", "impact_height":
+			_percent_setting(parent, captions.get(setting), setting, TIPS.get(setting), 0, 200)
+		"spark_count":
+			_integer_setting(parent, captions.spark_count, setting, 0, SceneSettings.MAX_SPARK_COUNT,
+				formats.spark_count, TIPS.spark_count)
+		"spark_size":
+			_integer_setting(parent, captions.spark_size, setting, 1, SceneSettings.MAX_SPARK_SIZE, formats.pixels, TIPS.spark_size)
+		"spark_height":
+			_integer_setting(parent, captions.spark_height, setting, 0, SceneSettings.MAX_SPARK_HEIGHT, formats.pixels, TIPS.spark_height, 4)
+		"spark_spread":
+			_integer_setting(parent, captions.spark_spread, setting, 0, SceneSettings.MAX_SPARK_SPREAD, formats.pixels, TIPS.spark_spread, 2)
+		"spark_lifetime_ms":
+			_integer_setting(parent, captions.spark_lifetime_ms, setting, SceneSettings.MIN_SPARK_LIFETIME_MS,
+				SceneSettings.MAX_SPARK_LIFETIME_MS, formats.milliseconds, TIPS.spark_lifetime_ms, 50)
+		"impact_attack_ms":
+			_integer_setting(parent, captions.impact_attack_ms, setting, 0, SceneSettings.MAX_IMPACT_ATTACK_MS,
+				formats.milliseconds, TIPS.impact_attack_ms, 5)
+		"impact_release_ms":
+			_integer_setting(parent, captions.impact_release_ms, setting, 0, SceneSettings.MAX_RELEASE_MS,
+				formats.milliseconds, TIPS.impact_release_ms, 10)
 		"background":
 			_background(parent)
 		"background_transparency":
@@ -763,30 +822,27 @@ func _choose_key_mode(index: int) -> void:
 
 
 func _update_track_count() -> void:
-	_track_count.text = "%d / %d" % [_tracks.size() - prefs.muted.size(), _tracks.size()]
+	_track_count.text = formats.track_count.format({
+		"visible": _tracks.size() - prefs.muted.size(), "total": _tracks.size(),
+	})
 
 
 func _track_list(parent: Control) -> void:
 	_button(parent, captions.all_tracks, _all_tracks, TIPS.all_tracks, "", "Raised")
 	var rows := _column(parent, 5)
-	for index in maxi(prefs.colors.size(), _tracks.size()):
+	for index in _tracks.size():
 		var row := _row(rows)
-		var number := _label(row, "%02d" % (index + 1), true)
+		var number := _label(row, formats.track_number.format({"number": str(index + 1).pad_zeros(2)}), true)
 		number.custom_minimum_size.x = 29
-		var exists := index < _tracks.size()
-		var name_label := _label(row, _tracks[index] if exists else "—", not exists)
+		var name_label := _label(row, _tracks[index])
 		name_label.clip_text = true
 		name_label.size_flags_horizontal = EXPAND
-		if exists:
-			name_label.tooltip_text = TIPS.track_name.format({"name": _tracks[index]})
-			name_label.mouse_filter = MOUSE_FILTER_STOP
-		if index < prefs.colors.size():
-			var color := prefs.colors[index] if not exists else prefs.tile_color(index)
-			var swatch := _swatch(row, color, _edit_track.bind(index))
-			swatch.tooltip_text = TIPS.track_swatch
+		name_label.tooltip_text = TIPS.track_name.format({"name": _tracks[index]})
+		name_label.mouse_filter = MOUSE_FILTER_STOP
+		var swatch := _swatch(row, prefs.tile_color(index), _edit_track.bind(index))
+		swatch.tooltip_text = TIPS.track_swatch
 		var visible_icon := "hidden" if prefs.muted.has(index) else "eye"
 		var eye := _button(row, "", Callable(), TIPS.toggle_track, visible_icon)
-		eye.disabled = not exists
 		eye.pressed.connect(_mute.bind(index, eye, name_label))
 		if prefs.muted.has(index):
 			name_label.add_theme_color_override("font_color", style.dim)
@@ -820,7 +876,7 @@ func _palette(target: String) -> void:
 	var list := _popup("palette")
 	var title := captions.tile_color
 	var color := prefs.single
-	if target in BAR_COLORS:
+	if target in DIRECT_COLORS:
 		title = captions.get(target)
 		color = prefs.get(target)
 	elif target in CURVE_COLORS:
@@ -833,24 +889,24 @@ func _palette(target: String) -> void:
 		title = captions.key_color
 		color = prefs.key_custom
 	elif target == "track":
-		title = messages.track_color_title.format({"number": "%02d" % (_track_slot + 1)})
+		title = messages.track_color_title.format({"number": str(_track_slot + 1).pad_zeros(2)})
 		color = prefs.tile_color(_track_slot)
 	var row := _heading(list, title)
-	var hex := _edit(row, "#" + color.to_html(false).to_upper(), TIPS.hex_color, 120)
+	var hex := _edit(row, formats.color_text(color), TIPS.hex_color, 120)
 	var picker := Palette.new()
 	list.add_child(picker)
 	picker.tooltip_text = TIPS.palette
 	picker.set_color(color)
 	picker.picked.connect(func(value: Color):
-		hex.text = "#" + value.to_html(false).to_upper()
+		hex.text = formats.color_text(value)
 		_set_color(value)
 	)
 	hex.text_submitted.connect(func(text: String):
-		var digits := text.strip_edges().trim_prefix("#")
+		var digits := text.strip_edges().trim_prefix(formats.hex_prefix).trim_prefix("#")
 		if digits.length() == 6 and Color.html_is_valid(digits):
 			picker.set_color(Color.html(digits))
 			_set_color(picker.color)
-		hex.text = "#" + picker.color.to_html(false).to_upper()
+		hex.text = formats.color_text(picker.color)
 		hex.release_focus()
 	)
 	var grid := GridContainer.new()
@@ -871,12 +927,12 @@ func _set_color(color: Color) -> void:
 	match _color_target:
 		"curve_color", "curve_low_color", "curve_high_color":
 			prefs.curve_overrides[_color_target] = color
-		"bar_color", "bar_low_color", "bar_high_color":
+		_ when _color_target in DIRECT_COLORS:
 			prefs.set(_color_target, color)
 		"single":
 			prefs.single = color
 		"track":
-			prefs.colors[_track_slot] = color
+			prefs.set_track_color(_track_slot, color)
 			prefs.mode = SceneSettings.Mode.TRACK
 		"key":
 			prefs.key_custom = color
@@ -905,19 +961,19 @@ func _slider_reset(row: Control, slider: HSlider, value: float, caption: String)
 
 
 func _integer_setting(parent: Control, title: String, key: String, low: int, high: int,
-		unit: String, tip: String, step := 1) -> void:
+		pattern: String, tip: String, step := 1) -> void:
 	var row := _setting_row(parent, title)
 	# Give long ranges enough travel to select each step by dragging.
 	var wide := high - low > 120 * step
 	var slider := _slider(parent if wide else row, low, high, step, prefs.get(key), tip)
 	slider.scrollable = false
-	var label := _slider_label(row, str(prefs.get(key)) + unit)
+	var label := _slider_label(row, pattern.format({"value": prefs.get(key)}))
 	if wide:
 		label.size_flags_horizontal = EXPAND
-	_slider_reset(row, slider, _defaults.get(key), str(_defaults.get(key)) + unit)
+	_slider_reset(row, slider, _defaults.get(key), pattern.format({"value": _defaults.get(key)}))
 	slider.value_changed.connect(func(value: float):
 		prefs.set(key, roundi(value))
-		label.text = str(roundi(value)) + unit
+		label.text = pattern.format({"value": roundi(value)})
 		updated.emit()
 	)
 
@@ -927,17 +983,13 @@ func _fall_speed(parent: Control) -> void:
 	var slider := _slider(row, SceneSettings.MIN_FALL_SPEED, SceneSettings.MAX_FALL_SPEED,
 		0.1, prefs.fall_speed, TIPS.fall_speed)
 	slider.scrollable = false
-	var label := _slider_label(row, "%.1f×" % prefs.fall_speed)
-	_slider_reset(row, slider, _defaults.fall_speed, "%.1f×" % _defaults.fall_speed)
+	var label := _slider_label(row, formats.speed_text(prefs.fall_speed))
+	_slider_reset(row, slider, _defaults.fall_speed, formats.speed_text(_defaults.fall_speed))
 	slider.value_changed.connect(func(value: float):
 		prefs.fall_speed = value
-		label.text = "%.1f×" % value
+		label.text = formats.speed_text(value)
 		updated.emit()
 	)
-
-
-func _percent_text(value: float, signed_value: bool) -> String:
-	return ("%+d%%" if signed_value and value > 0 else "%d%%") % roundi(value)
 
 
 func refresh_display_settings() -> void:
@@ -951,20 +1003,20 @@ func _percent_setting(parent: Control, title: String, key: String, tip: String, 
 	var wide := maximum - minimum > 200
 	var slider := _slider(parent if wide else row, minimum, maximum, 1, percent, tip)
 	slider.scrollable = false
-	var label := _slider_label(row, _percent_text(percent, minimum < 0))
+	var label := _slider_label(row, formats.percent_text(percent, minimum < 0))
 	if wide:
 		label.size_flags_horizontal = EXPAND
 	if key.begins_with("display_"):
 		_display_updates.append(func():
 			var current: float = prefs.get(key) * 100
 			slider.set_value_no_signal(current)
-			label.text = _percent_text(current, false)
+			label.text = formats.percent_text(current, false)
 		)
 	var default_percent: float = _defaults.get(key) * 100
-	_slider_reset(row, slider, default_percent, _percent_text(default_percent, minimum < 0))
+	_slider_reset(row, slider, default_percent, formats.percent_text(default_percent, minimum < 0))
 	slider.value_changed.connect(func(value: float):
 		prefs.set(key, value / 100.0)
-		label.text = _percent_text(value, minimum < 0)
+		label.text = formats.percent_text(value, minimum < 0)
 		updated.emit()
 	)
 

@@ -1,8 +1,17 @@
 extends RefCounted
 
 enum Mode { AUTO, SINGLE, TRACK }
+enum EffectColorMode { TILE, CUSTOM }
 # Values 1 and 2 are reserved for the former darker and lighter presets.
 enum KeyMode { TILE = 0, CUSTOM = 3, MONOCHROME = 4 }
+enum TileShape { RECTANGLE, DIAMOND, DROP }
+enum TileTail { BASIC, SMOKE, LIGHTNING }
+const TILE_ROUNDNESS_KEYS := ["tile_rect_roundness", "tile_diamond_roundness"]
+const DEFAULT_TILE_ROUNDNESS := 0.70
+const MIN_SMOKE_WAVELENGTH := 20
+const MAX_SMOKE_WAVELENGTH := 260
+const MIN_SMOKE_PERIOD := 200
+const MAX_SMOKE_PERIOD := 5000
 enum BarMode { SINGLE, GLOBAL, PER_BAR }
 enum BarType { LINEAR, CIRCULAR }
 enum BarShape { RECTANGLE, TRIANGLE, DIAMOND, LIGHTNING }
@@ -20,19 +29,33 @@ const DEFAULT_RECT_ROUNDNESS := 0.68
 const MIN_CURVE_SAMPLES := 2
 const MAX_CURVE_SAMPLES := 32
 const MAX_RELEASE_MS := 3000
+const MAX_IMPACT_ATTACK_MS := 1000
+const MAX_SPARK_COUNT := 64
+const MAX_SPARK_SIZE := 20
+const MAX_SPARK_HEIGHT := 480
+const MAX_SPARK_SPREAD := 240
+const MIN_SPARK_LIFETIME_MS := 50
+const MAX_SPARK_LIFETIME_MS := 3000
 const DEFAULT_BAR_RELEASE_MS := 130
 const MIN_DISPLAY := 0.1
 const MAX_DISPLAY := 3.0
 # Leave a strip to grab when the rest of the display is outside the viewport.
 const MIN_VISIBLE := MIN_DISPLAY * 0.5
-const COMMON_KEYS := ["background", "background_transparency", "photo_path", "use_photo", "expanded"]
-const MIDI_KEYS := [
-	"mode", "single", "colors", "fall_speed", "tile_transparency", "key_mode", "key_brightness",
-	"key_custom", "monochrome_strength", "key_depth", "show_octaves", "muted",
+const BOLT_KEYS := ["bolt_spacing", "bolt_variation", "bolt_period_ms"]
+const COMMON_KEYS := ["background", "background_transparency", "photo_path", "use_photo", "expanded"] + BOLT_KEYS
+const TILE_SHAPE_KEYS := ["tile_shape", "tile_tail", "smoke_wavelength", "smoke_period_ms"] + TILE_ROUNDNESS_KEYS
+const IMPACT_KEYS := ["impact_attack_ms", "impact_release_ms"]
+const IMPACT_SIZE_KEYS := ["impact_width", "impact_height"]
+const SPARK_KEYS := ["spark_count", "spark_size", "spark_height", "spark_spread", "spark_lifetime_ms"]
+const EFFECT_COLOR_KEYS := [
+	"spark_color_mode", "spark_color", "spark_transparency",
+	"impact_color_mode", "impact_color", "impact_brightness",
 ]
-const SHAPE_KEYS := [
-	"bar_type", "bar_rotation", "bar_inverted", "bar_width", "bar_shape", "bolt_spacing", "bolt_variation", "bolt_period_ms",
-] + ROUNDNESS_KEYS
+const MIDI_KEYS := [
+	"mode", "single", "colors", "fall_speed", "tile_width", "tile_transparency", "key_mode", "key_brightness",
+	"key_custom", "monochrome_strength", "key_depth", "show_octaves", "muted",
+] + TILE_SHAPE_KEYS + IMPACT_KEYS + SPARK_KEYS + EFFECT_COLOR_KEYS + IMPACT_SIZE_KEYS
+const SHAPE_KEYS := ["bar_type", "bar_rotation", "bar_inverted", "bar_width", "bar_shape"] + ROUNDNESS_KEYS
 const AUDIO_KEYS := SHAPE_KEYS + [
 	"bar_count", "bar_root", "bar_mode", "bar_color", "bar_transparency", "show_frequencies", "show_reflection",
 	"bar_low_color", "bar_low_transparency", "bar_high_color", "bar_high_transparency",
@@ -52,6 +75,23 @@ var colors := PackedColorArray()
 var fall_speed := 1.0:
 	set(value):
 		fall_speed = clampf(value, MIN_FALL_SPEED, MAX_FALL_SPEED)
+var tile_width := 0.90:
+	set(value):
+		tile_width = clampf(value, 0.0, 1.0)
+var tile_shape := TileShape.RECTANGLE
+var tile_rect_roundness := DEFAULT_TILE_ROUNDNESS:
+	set(value):
+		tile_rect_roundness = clampf(value, 0.0, 1.0)
+var tile_diamond_roundness := 0.0:
+	set(value):
+		tile_diamond_roundness = clampf(value, 0.0, 1.0)
+var tile_tail := TileTail.BASIC
+var smoke_wavelength := 96:
+	set(value):
+		smoke_wavelength = clampi(value, MIN_SMOKE_WAVELENGTH, MAX_SMOKE_WAVELENGTH)
+var smoke_period_ms := 1500:
+	set(value):
+		smoke_period_ms = clampi(value, MIN_SMOKE_PERIOD, MAX_SMOKE_PERIOD)
 var tile_transparency := 0.0
 var key_mode := KeyMode.TILE
 var key_brightness := 0.0:
@@ -63,6 +103,46 @@ var monochrome_strength := 0.18:
 		monochrome_strength = clampf(value, 0.0, 1.0)
 var key_depth := true
 var show_octaves := true
+var spark_color_mode := EffectColorMode.TILE
+var spark_color := Color.WHITE
+var spark_transparency := 0.0:
+	set(value):
+		spark_transparency = clampf(value, 0.0, 1.0)
+var spark_count := 10:
+	set(value):
+		spark_count = clampi(value, 0, MAX_SPARK_COUNT)
+var spark_size := 4:
+	set(value):
+		spark_size = clampi(value, 1, MAX_SPARK_SIZE)
+var spark_height := 84:
+	set(value):
+		spark_height = clampi(value, 0, MAX_SPARK_HEIGHT)
+var spark_spread := 48:
+	set(value):
+		spark_spread = clampi(value, 0, MAX_SPARK_SPREAD)
+var spark_lifetime_ms := 650:
+	set(value):
+		spark_lifetime_ms = clampi(value, MIN_SPARK_LIFETIME_MS, MAX_SPARK_LIFETIME_MS)
+var spark_lifetime: float:
+	get:
+		return spark_lifetime_ms * 0.001 if spark_count > 0 and spark_transparency < 1.0 else 0.0
+var impact_color_mode := EffectColorMode.TILE
+var impact_color := Color.WHITE
+var impact_brightness := 1.0:
+	set(value):
+		impact_brightness = clampf(value, 0.0, 2.0)
+var impact_width := 1.0:
+	set(value):
+		impact_width = clampf(value, 0.0, 2.0)
+var impact_height := 1.0:
+	set(value):
+		impact_height = clampf(value, 0.0, 2.0)
+var impact_attack_ms := 20:
+	set(value):
+		impact_attack_ms = clampi(value, 0, MAX_IMPACT_ATTACK_MS)
+var impact_release_ms := 420:
+	set(value):
+		impact_release_ms = clampi(value, 0, MAX_RELEASE_MS)
 var bar_type := BarType.LINEAR
 var bar_rotation := 0:
 	set(value):
@@ -176,12 +256,26 @@ func bar_tint(band: float, overall: float) -> Color:
 	return low.lerp(high, clampf(level, 0.0, 1.0))
 
 
+func _auto_color(track: int) -> Color:
+	if track < PALETTE.size():
+		return Color(PALETTE[track])
+	# Keep the original palette, then step around the hue wheel by the golden angle.
+	return Color.from_hsv(fposmod((track - PALETTE.size()) * 0.618034 + 0.36, 1.0), 0.44, 0.96)
+
+
+func set_track_color(track: int, color: Color) -> void:
+	# Grow on demand so a smaller song never discards previously edited colours.
+	while colors.size() <= track:
+		colors.append(_auto_color(colors.size()))
+	colors[track] = color
+
+
 func tile_color(track: int) -> Color:
 	if mode == Mode.SINGLE:
 		return single
 	if mode == Mode.TRACK and track < colors.size():
 		return colors[track]
-	return Color(PALETTE[track % PALETTE.size()])
+	return _auto_color(track)
 
 
 func key_color(black: bool, track := -1) -> Color:
@@ -252,6 +346,12 @@ func load_values(config: ConfigFile, section: String) -> void:
 			continue
 		if key == "mode" and not value in Mode.values():
 			continue
+		if key == "tile_shape" and not value in TileShape.values():
+			continue
+		if key == "tile_tail" and not value in TileTail.values():
+			continue
+		if key in ["spark_color_mode", "impact_color_mode"] and not value in EffectColorMode.values():
+			continue
 		if key in ["bar_mode", "curve_mode"] and not value in BarMode.values():
 			continue
 		if key == "bar_type" and not value in BarType.values():
@@ -266,10 +366,14 @@ func load_values(config: ConfigFile, section: String) -> void:
 				key_mode = KeyMode.TILE
 				key_brightness = -0.35 if value == 1 else 0.35
 			continue
-		if key == "colors" and value.size() != PALETTE.size():
-			continue
 		set(key, value)
 	tile_transparency = clampf(tile_transparency, 0.0, 1.0)
+	# Before independent effect controls, both followed tile opacity.
+	if config.has_section_key(section, "tile_transparency"):
+		if not config.has_section_key(section, "spark_transparency"):
+			spark_transparency = tile_transparency
+		if not config.has_section_key(section, "impact_brightness"):
+			impact_brightness = 1.0 - tile_transparency
 	bar_transparency = clampf(bar_transparency, 0.0, 1.0)
 	bar_low_transparency = clampf(bar_low_transparency, 0.0, 1.0)
 	bar_high_transparency = clampf(bar_high_transparency, 0.0, 1.0)

@@ -12,6 +12,13 @@ title = "타일 설정"
 expanded_by_default = true
 settings = Array[String](["tile_color", "fall_speed", "tile_transparency"])
 
+[sub_resource type="Resource" id="TileShape"]
+script = ExtResource("2")
+id = "tile_shape"
+title = "타일 모양"
+expanded_by_default = true
+settings = Array[String](["tile_width", "tile_shape", "tile_roundness", "tile_tail", "smoke_wavelength", "smoke_period_ms", "bolt_spacing", "bolt_variation", "bolt_period_ms"])
+
 [sub_resource type="Resource" id="Tracks"]
 script = ExtResource("2")
 id = "tracks"
@@ -25,6 +32,12 @@ title = "건반 설정"
 expanded_by_default = true
 settings = Array[String](["key_color", "key_brightness", "monochrome_strength", "key_depth", "show_octaves"])
 
+[sub_resource type="Resource" id="DropEffects"]
+script = ExtResource("2")
+id = "drop_effects"
+title = "드롭 이펙트"
+settings = Array[String](["spark_color", "spark_transparency", "spark_count", "spark_size", "spark_height", "spark_spread", "spark_lifetime_ms", "impact_color", "impact_brightness", "impact_width", "impact_height", "impact_attack_ms", "impact_release_ms"])
+
 [sub_resource type="Resource" id="Background"]
 script = ExtResource("2")
 id = "background"
@@ -37,4 +50,4 @@ id = "piano_drop"
 title = "피아노 드롭"
 icon = ExtResource("4")
 renderer = ExtResource("3")
-categories = Array[ExtResource("2")]([SubResource("Tiles"), SubResource("Tracks"), SubResource("Keyboard"), SubResource("Background")])
+categories = Array[ExtResource("2")]([SubResource("Tiles"), SubResource("TileShape"), SubResource("Tracks"), SubResource("Keyboard"), SubResource("DropEffects"), SubResource("Background")])

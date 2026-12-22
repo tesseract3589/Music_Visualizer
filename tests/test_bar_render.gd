@@ -68,9 +68,14 @@ func _run() -> void:
 	prefs.bar_shape = Settings.BarShape.LIGHTNING
 	field.configure(AREA, prefs)
 	image = await _frame()
+	var first_band := image.get_region(Rect2i(20, 220, 80, 200))
+	var second_band := image.get_region(Rect2i(100, 220, 80, 200))
+	assert(first_band.get_data() != second_band.get_data(), "Equal-height bolts must have different bends")
 	assert(image.get_data() == (await _frame()).get_data())
 	field.set_pattern(1)
 	assert(image.get_data() != (await _frame()).get_data())
+	field.set_pattern(0)
+	assert(image.get_data() == (await _frame()).get_data())
 	prefs.bar_width = 0
 	field.configure(AREA, prefs)
 	image = await _frame()

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" format=3 uid="uid://do26khg3k2jdu"]
+
+[ext_resource type="Script" uid="uid://ci08w6hgye7qp" path="res://resources/format_text.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+decimal_separator = "."
+positive_sign = "+"
+negative_sign = "-"
+hex_prefix = "#"
+playback_time = "{minutes}:{seconds}"
+offset_seconds = "초"
+percent = "{value}%"
+pixels = "{value}px"
+milliseconds = "{value}ms"
+degrees = "{value}°"
+fall_speed = "{value}×"
+spark_count = "{value}개"
+bar_count = "{value}개"
+curve_samples = "{value}분할"
+track_count = "{visible} / {total}"
+track_number = "{number}"
+octave = "C{number}"
+hertz = "{value} Hz"
+kilohertz = "{value} kHz"
+frequency_pair = "{low} · {high}"

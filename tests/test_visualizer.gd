@@ -66,6 +66,7 @@ func _run() -> void:
 	await _check_menus()
 	await _check_audio()
 	await _check_scene_reset()
+	await _check_track_list()
 	# Allow the mixer to release the last stopped voice before closing the tree.
 	await create_timer(0.15).timeout
 	print("Visualizer checks passed")
@@ -144,6 +145,40 @@ func _check_key_motion() -> void:
 	roll.time = player.midi_time
 
 
+func _track_buttons(tip: String) -> Array[Button]:
+	var buttons: Array[Button] = []
+	for button in bar._sections.find_children("*", "Button", true, false):
+		if button.tooltip_text == tip:
+			buttons.append(button)
+	return buttons
+
+
+func _check_track_list() -> void:
+	var tracks := PackedStringArray()
+	for index in 24:
+		tracks.append("Part " + str(index + 1))
+	bar.set_song(tracks, "many.mid")
+	bar.prefs.expanded.tracks = true
+	bar._set_tab(1)
+	await process_frame
+	await process_frame
+	var eyes := _track_buttons(bar.TIPS.toggle_track)
+	var swatches := _track_buttons(bar.TIPS.track_swatch)
+	assert(eyes.size() == tracks.size() and swatches.size() == tracks.size())
+	bar._settings_scroll.ensure_control_visible(eyes[-1])
+	await _click(eyes[-1])
+	assert(bar.prefs.muted.has(23))
+	await _click(swatches[-1])
+	assert(bar._menu == "palette" and bar._track_slot == 23)
+	bar._set_color(Color.MAGENTA)
+	assert(bar.prefs.tile_color(23) == Color.MAGENTA)
+	bar.set_song(tracks.slice(0, 1), "one.mid")
+	bar._set_tab(1)
+	assert(bar.prefs.muted.is_empty() and _track_buttons(bar.TIPS.toggle_track).size() == 1)
+	assert(_track_buttons(bar.TIPS.track_swatch).size() == 1)
+	bar.close_menu()
+
+
 func _check_menus() -> void:
 	bar.open_requested.disconnect(app.open_dialog)
 	bar.open_requested.connect(func(kind: String): requested = kind)
@@ -158,25 +193,31 @@ func _check_menus() -> void:
 	await _click(_find_button(bar.captions.light))
 	assert(app.preferences.light)
 	await _click(_find_button(bar.captions.visual))
+	await _check_tile_width()
 	var speed := _find_slider(bar.TIPS.fall_speed)
 	var opacity := _find_slider(bar.TIPS.tile_opacity)
 	speed.value = 2.5
 	opacity.value = 75
-	await _reset_slider(speed, "1.0×")
+	await _reset_slider(speed, bar.formats.speed_text(1.0))
 	assert(bar.prefs.fall_speed == 1.0 and bar.prefs.tile_transparency == 0.75)
-	await _reset_slider(opacity, "0%")
+	await _reset_slider(opacity, bar.formats.percent_text(0))
 	assert(is_zero_approx(bar.prefs.tile_transparency))
-	await _click(_find_button("타일 설정"))
+	await _check_tile_shapes()
+	await _click(_category_button("tile_shape"))
+	assert(not _find_slider(bar.TIPS.tile_width).is_visible_in_tree())
+	assert(_find_slider(bar.TIPS.fall_speed).is_visible_in_tree())
+	await _click(_category_button("tiles"))
 	assert(not _find_button(bar.captions.single_color).is_visible_in_tree())
-	await _click(_find_button("타일 설정"))
+	await _click(_category_button("tiles"))
 	await _click(_find_button(bar.captions.single_color))
 	await _click(_find_button(bar.captions.track_color), MOUSE_BUTTON_WHEEL_UP)
 	assert(bar._menu == "mode")
 	await _click(_find_button(bar.captions.track_color))
 	assert(bar._menu == "settings" and bar.prefs.expanded.tracks)
-	await _click(_find_button("타일 설정"), MOUSE_BUTTON_WHEEL_UP)
+	assert(_track_buttons(bar.TIPS.track_swatch).size() == bar._tracks.size())
+	await _click(_category_button("tiles"), MOUSE_BUTTON_WHEEL_UP)
 	assert(bar._menu == "settings" and bar._settings_scroll.scroll_vertical == 0)
-	await _click(_find_button("트랙 설정"), MOUSE_BUTTON_WHEEL_DOWN)
+	await _click(_category_button("tracks"), MOUSE_BUTTON_WHEEL_DOWN)
 	assert(bar._menu == "settings" and bar._settings_scroll.scroll_vertical > 0)
 	assert(bar._panel.get_global_rect().end.y <= bar.size.y)
 	bar._settings_scroll.scroll_vertical = 0
@@ -192,14 +233,15 @@ func _check_menus() -> void:
 	bar.go_back()
 	assert(bar._menu == "settings")
 	await _check_keyboard()
+	await _check_drop_effects()
 	bar._settings_scroll.scroll_vertical = 0
-	await _click(_find_button("트랙 설정"))
+	await _click(_category_button("tracks"))
 	bar._settings_scroll.scroll_vertical = 10000
-	await _click(_find_button("배경 설정"))
+	await _click(_category_button("background"))
 	bar._settings_scroll.scroll_vertical = 10000
 	var background := _find_slider(bar.TIPS.background_opacity)
 	background.value = 47
-	await _reset_slider(background, "0%")
+	await _reset_slider(background, bar.formats.percent_text(0))
 	assert(is_zero_approx(bar.prefs.background_transparency))
 	await _click(_find_button(bar.captions.photo))
 	assert(requested == "photo")
@@ -215,18 +257,89 @@ func _check_menus() -> void:
 	_key(KEY_F1)
 
 
+func _check_tile_width() -> void:
+	var slider := _find_slider(bar.TIPS.tile_width)
+	assert(slider and slider.min_value == 0 and slider.max_value == 100 and slider.step == 1)
+	assert(slider.value == 90 and not slider.scrollable)
+	var roll = app.roll
+	var white: Rect2 = roll._keys[60]
+	var black: Rect2 = roll._keys[61]
+	var original_black := black.size.x - 2.6
+	for percent in range(100, -1, -1):
+		slider.value = percent
+		var width := white.size.x * percent / 100.0
+		assert(is_equal_approx(roll._tile_width(60), width))
+		assert(is_equal_approx(roll._tile_width(61), minf(width, original_black)))
+	assert(slider.get_parent().get_child(-2).text == bar.formats.percent_text(0))
+	assert(roll._keys[60] == white and roll._keys[61] == black)
+	await _reset_slider(slider, bar.formats.percent_text(90))
+	assert(is_equal_approx(roll.prefs.tile_width, 0.9))
+
+
+func _choose_tile_option(tip: String, label: String) -> void:
+	var button := _find_tip(tip)
+	bar._settings_scroll.ensure_control_visible(button)
+	await _click(button)
+	assert(bar._menu == "mode")
+	await _click(_find_button(label, bar._panel.get_child(-1)))
+	assert(bar._menu == "settings" and _find_tip(tip).text == label)
+
+
+func _check_tile_shapes() -> void:
+	var corners := _find_slider(bar.TIPS.tile_roundness)
+	assert(corners.min_value == 0 and corners.max_value == 100 and corners.value == 70)
+	corners.value = 23
+	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.diamond)
+	corners = _find_slider(bar.TIPS.tile_roundness)
+	assert(corners.value == 0)
+	corners.value = 100
+	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.drop)
+	assert(not _find_slider(bar.TIPS.tile_roundness))
+	assert(_find_tip(bar.TIPS.tile_tail).text == bar.captions.basic_tail)
+	assert(not _find_slider(bar.TIPS.smoke_wavelength))
+	await _choose_tile_option(bar.TIPS.tile_tail, bar.captions.smoke)
+	assert(not _find_slider(bar.TIPS.bolt_spacing))
+	var wave := _find_slider(bar.TIPS.smoke_wavelength)
+	var period := _find_slider(bar.TIPS.smoke_period_ms)
+	assert(wave.value == 96 and period.value == 1500)
+	wave.value = 76
+	period.value = 750
+	assert(app.roll.prefs.smoke_wavelength == 76 and app.roll.prefs.smoke_period_ms == 750)
+	await _choose_tile_option(bar.TIPS.tile_tail, bar.captions.lightning)
+	assert(not _find_slider(bar.TIPS.smoke_wavelength) and not _find_slider(bar.TIPS.smoke_period_ms))
+	var spacing := _find_slider(bar.TIPS.bolt_spacing)
+	var variation := _find_slider(bar.TIPS.bolt_variation)
+	var vibration := _find_slider(bar.TIPS.bolt_period_ms)
+	assert(spacing.min_value == 4 and spacing.max_value == 80 and spacing.value == 16)
+	assert(variation.min_value == 0 and variation.max_value == 100 and variation.value == 45)
+	assert(vibration.min_value == 40 and vibration.max_value == 2000 and vibration.step == 10 and vibration.value == 140)
+	spacing.value = 32
+	variation.value = 0
+	vibration.value = 410
+	assert(bar.prefs.bolt_spacing == 32 and bar.prefs.bolt_variation == 0.0 and bar.prefs.bolt_period_ms == 410)
+	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.diamond)
+	assert(not _find_slider(bar.TIPS.bolt_spacing) and not _find_slider(bar.TIPS.bolt_period_ms))
+	assert(_find_slider(bar.TIPS.tile_roundness).value == 100)
+	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.rectangle)
+	assert(_find_slider(bar.TIPS.tile_roundness).value == 23)
+	await _reset_slider(_find_slider(bar.TIPS.tile_roundness), bar.formats.percent_text(70))
+	bar._settings_scroll.scroll_vertical = 0
+
+
 func _check_keyboard() -> void:
 	await process_frame
 	await process_frame
-	bar._settings_scroll.scroll_vertical = 10000
-	await _click(_find_button("건반 설정"), MOUSE_BUTTON_WHEEL_DOWN)
+	bar._settings_scroll.ensure_control_visible(_category_button("keyboard"))
+	await _click(_category_button("keyboard"), MOUSE_BUTTON_WHEEL_DOWN)
 	assert(bar._menu == "settings")
-	await _click(_find_button("건반 설정"))
+	bar._settings_scroll.ensure_control_visible(_category_button("keyboard"))
+	await _click(_category_button("keyboard"))
 	assert(not _find_tip(bar.TIPS.key_mode).is_visible_in_tree())
-	await _click(_find_button("건반 설정"))
+	await _click(_category_button("keyboard"))
 	bar._settings_scroll.scroll_vertical = 10000
 	var depth := _find_tip(bar.TIPS.key_depth)
 	assert(depth is CheckBox and depth.button_pressed and app.roll.prefs.key_depth)
+	assert(not _find_slider(bar.TIPS.impact_attack_ms) and not _find_slider(bar.TIPS.impact_release_ms))
 	# A checked box uses hover_pressed when the pointer enters the row.
 	var normal := depth.get_theme_stylebox("normal")
 	for state in ["hover", "pressed", "hover_pressed"]:
@@ -238,6 +351,7 @@ func _check_keyboard() -> void:
 	assert(check is CheckBox and check.button_pressed)
 	await _click(check)
 	assert(not bar.prefs.show_octaves and not app.roll.prefs.show_octaves)
+	bar._settings_scroll.ensure_control_visible(_find_tip(bar.TIPS.key_mode))
 	var tile: Color = bar.prefs.tile_color(0)
 	var brightness := _find_slider(bar.TIPS.key_brightness)
 	assert(brightness and brightness.min_value == -100 and brightness.max_value == 100)
@@ -249,7 +363,7 @@ func _check_keyboard() -> void:
 		assert(app.roll.prefs.key_color(false, 0).is_equal_approx(expected))
 		assert(app.roll.prefs.key_color(true, 0).is_equal_approx(expected))
 		assert(bar.prefs.tile_color(0) == tile)
-		assert(label.text == ("+" if percent > 0 else "") + str(percent) + "%")
+		assert(label.text == bar.formats.percent_text(percent, true))
 	assert(bar.key_modes.values() == [bar.captions.tile_color, bar.captions.key_custom, bar.captions.key_mono])
 	for index in [SceneSettings.KeyMode.MONOCHROME, SceneSettings.KeyMode.TILE, SceneSettings.KeyMode.CUSTOM]:
 		await _click(_find_tip(bar.TIPS.key_mode))
@@ -262,8 +376,8 @@ func _check_keyboard() -> void:
 		match index:
 			SceneSettings.KeyMode.TILE:
 				assert(brightness and brightness.value == 27 and color.is_equal_approx(tile.lightened(0.27)))
-				assert(brightness.get_parent().get_child(-2).text == "+27%")
-				await _reset_slider(brightness, "0%")
+				assert(brightness.get_parent().get_child(-2).text == bar.formats.percent_text(27, true))
+				await _reset_slider(brightness, bar.formats.percent_text(0))
 				assert(is_zero_approx(bar.prefs.key_brightness) and app.roll.prefs.key_color(false, 0) == tile)
 			SceneSettings.KeyMode.CUSTOM:
 				assert(not brightness)
@@ -282,7 +396,7 @@ func _check_keyboard() -> void:
 					assert(app.roll.prefs.key_color(false, 0).is_equal_approx(Color("eeeff0").darkened(ratio)))
 					assert(app.roll.prefs.key_color(true, 0).is_equal_approx(Color("18191b").lightened(ratio)))
 				bar.prefs.tile_transparency = 0.0
-				await _reset_slider(slider, "18%")
+				await _reset_slider(slider, bar.formats.percent_text(18))
 				assert(is_equal_approx(bar.prefs.monochrome_strength, 0.18))
 				assert(is_equal_approx(bar.prefs.key_brightness, 0.27))
 	assert(not _find_slider(bar.TIPS.monochrome_strength))
@@ -299,6 +413,70 @@ func _check_keyboard() -> void:
 	assert(bar.prefs.key_color(false, 0) == Color.BLUE and bar.prefs.tile_color(0) == tile)
 	await _click(_find_tip(bar.TIPS.back))
 	assert(bar._settings_scroll.scroll_vertical > 0)
+
+
+func _check_drop_effects() -> void:
+	var header := _category_button("drop_effects")
+	bar._settings_scroll.ensure_control_visible(header)
+	await _click(header)
+	assert(bar.prefs.expanded.drop_effects)
+	var controls := {
+		"spark_count": [0, 64, 10, 0],
+		"spark_size": [1, 20, 4, 12],
+		"spark_height": [0, 480, 84, 120],
+		"spark_spread": [0, 240, 48, 88],
+		"spark_lifetime_ms": [50, 3000, 650, 1200],
+		"impact_attack_ms": [0, 1000, 20, 55],
+		"impact_release_ms": [0, 3000, 420, 1230],
+	}
+	for key in controls:
+		var slider := _find_slider(bar.TIPS.get(key))
+		var values: Array = controls[key]
+		assert(slider.is_visible_in_tree() and not slider.scrollable)
+		assert(slider.min_value == values[0] and slider.max_value == values[1] and slider.value == values[2])
+		slider.value = values[3]
+		assert(app.roll.prefs.get(key) == values[3])
+	var count := _find_slider(bar.TIPS.spark_count)
+	bar._settings_scroll.ensure_control_visible(count)
+	await _reset_slider(count, bar.formats.spark_count.format({"value": 10}))
+	assert(bar.prefs.spark_count == 10)
+	var transparency := _find_slider(bar.TIPS.spark_transparency)
+	var brightness := _find_slider(bar.TIPS.impact_brightness)
+	var width := _find_slider(bar.TIPS.impact_width)
+	var height := _find_slider(bar.TIPS.impact_height)
+	for axis in [width, height]:
+		assert(axis.min_value == 0 and axis.max_value == 200 and axis.value == 100 and axis.step == 1)
+	width.value = 175
+	height.value = 45
+	assert(bar.prefs.impact_width == 1.75 and is_equal_approx(bar.prefs.impact_height, 0.45))
+	assert(transparency.min_value == 0 and transparency.max_value == 100 and transparency.value == 0)
+	assert(brightness.min_value == 0 and brightness.max_value == 200 and brightness.value == 100)
+	transparency.value = 65
+	brightness.value = 150
+	assert(is_equal_approx(bar.prefs.spark_transparency, 0.65) and bar.prefs.impact_brightness == 1.5)
+	for key in ["spark_color", "impact_color"]:
+		var tip: String = bar.TIPS.get(key)
+		assert(_find_tip(tip).text == bar.captions.tile_color)
+		await _choose_tile_option(tip, bar.captions.key_custom)
+		var swatch := _find_tip(tip).get_parent().get_child(-1)
+		bar._settings_scroll.ensure_control_visible(swatch)
+		await _click(swatch)
+		assert(bar._menu == "palette" and bar._color_target == key)
+		bar._set_color(Color.GREEN if key == "spark_color" else Color.BLUE)
+		await _click(_find_tip(bar.TIPS.back))
+		await process_frame
+	await _choose_tile_option(bar.TIPS.spark_color, bar.captions.tile_color)
+	assert(bar.prefs.spark_color_mode == SceneSettings.EffectColorMode.TILE)
+	assert(bar.prefs.impact_color_mode == SceneSettings.EffectColorMode.CUSTOM)
+	assert(bar.prefs.spark_color == Color.GREEN and bar.prefs.impact_color == Color.BLUE)
+	assert(bar.prefs.tile_color(0) == Color.RED and bar.prefs.tile_transparency == 0.0)
+	assert(_find_slider(bar.TIPS.spark_transparency).value == 65 and _find_slider(bar.TIPS.impact_brightness).value == 150)
+	assert(_find_slider(bar.TIPS.impact_width).value == 175 and _find_slider(bar.TIPS.impact_height).value == 45)
+	header = _category_button("drop_effects")
+	bar._settings_scroll.ensure_control_visible(header)
+	await _click(header)
+	assert(not _find_slider(bar.TIPS.impact_attack_ms).is_visible_in_tree())
+	assert(not _find_slider(bar.TIPS.impact_release_ms).is_visible_in_tree())
 
 
 func _check_audio() -> void:
@@ -327,11 +505,11 @@ func _check_audio() -> void:
 	assert(player.stream is AudioStreamWAV)
 	var duration: float = player.duration
 	await _click(bar._file_button)
-	await _click(_find_button("+0.1"))
-	await _click(_find_button("+0.01"))
-	await _click(_find_button("+0.001"))
+	await _click(_find_button(bar.formats.decimal_text(0.1, -1, true)))
+	await _click(_find_button(bar.formats.decimal_text(0.01, -1, true)))
+	await _click(_find_button(bar.formats.decimal_text(0.001, -1, true)))
 	assert(is_equal_approx(player.offset, 0.111))
-	await _click(_find_button("+0.001"), MOUSE_BUTTON_RIGHT)
+	await _click(_find_button(bar.formats.decimal_text(0.001, -1, true)), MOUSE_BUTTON_RIGHT)
 	assert(is_equal_approx(player.offset, 0.11))
 	bar._offset_field.grab_focus()
 	bar._offset_field.text = "-2.345"
@@ -391,6 +569,14 @@ func _find_slider(tip: String) -> HSlider:
 	for slider in bar._panel.find_children("*", "HSlider", true, false):
 		if slider.tooltip_text == tip:
 			return slider
+	return null
+
+
+func _category_button(id: String) -> Button:
+	for category in bar._scene.categories:
+		if category.id == id:
+			return _find_button(category.title)
+	assert(false, id)
 	return null
 
 

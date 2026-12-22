@@ -111,8 +111,12 @@ func _run() -> void:
 	assert(stream.save_to_wav(WAV) == OK)
 	assert(ConfigFile.new().save(CONFIG) == OK)
 	_start()
+	var shared_table: ImageTexture = app.roll._tiles.material.get_shader_parameter("noise_table")
+	assert(shared_table and shared_table.get_size() == Vector2(256, 16))
+	assert(app.roll._sparks.material.get_shader_parameter("noise_table") == shared_table)
 	await _select_bars()
 	await process_frame
+	assert(app.roll.field.bars.material.get_shader_parameter("noise_table") == shared_table)
 	assert(player.audio_only and player.duration == 0 and bar._play.disabled)
 	_check_shape_controls()
 	bar.open_requested.disconnect(app.open_dialog)
@@ -141,18 +145,36 @@ func _run() -> void:
 	await create_timer(0.06).timeout
 	var area: Rect2 = app.roll.layout.bounds()
 	var song = app.roll.song
-	app.switch_scene(app.scene_types[0])
-	assert(app.roll.song == song and not player.audio_only and player.duration > 2.0)
-	player.set_offset(0.1)
+	var recording = player.stream
 	var position: float = player.audio_time
 	var voice = player.get_stream_playback()
 	app.switch_scene(app.scene_types[1])
-	assert(player.running and player.get_stream_playback() == voice)
+	assert(player.playing and player.get_stream_playback() == voice)
+	app.switch_scene(app.scene_types[0])
+	assert(not player.running and not player.playing)
+	assert(app.roll._tiles.material.get_shader_parameter("noise_table") == shared_table)
+	assert(app.roll.song == song and not player.audio_only and player.duration > 2.0)
+	await create_timer(0.08).timeout
+	assert(player.audio_time == position and player.stream == recording)
+	player.set_offset(0.1)
+	bar._play.pressed.emit()
+	assert(player.playing and player.get_stream_playback() != voice)
+	voice = null
+	position = player.audio_time
+	app.switch_scene(app.scene_types[1])
+	assert(not player.running and not player.playing)
+	await create_timer(0.08).timeout
 	assert(player.time == position and player.duration == stream.get_length())
 	assert(app.roll.layout.bounds().is_equal_approx(area))
 	app.switch_scene(app.scene_types[0])
-	assert(is_equal_approx(player.audio_time, position) and player.get_stream_playback() == voice)
+	assert(is_equal_approx(player.audio_time, position) and not player.running)
+	# Switching during a positive offset must also cancel the pending audio start.
+	player.seek_to(0.0)
+	player.toggle()
+	assert(player.running and not player.playing)
 	app.switch_scene(app.scene_types[1])
+	await create_timer(0.15).timeout
+	assert(not player.running and not player.playing and is_zero_approx(player.time))
 	app.free()
 	_start()
 	assert(player.audio_only and not player.running and player.audio_name == WAV.get_file())
@@ -318,6 +340,14 @@ func _check_shape_controls() -> void:
 	bar.close_menu()
 
 
+func _category_button(id: String) -> Button:
+	for category in bar._scene.categories:
+		if category.id == id:
+			return _button(category.title)
+	assert(false, id)
+	return null
+
+
 func _button(title: String) -> Button:
 	for button in bar._panel.find_children("*", "Button", true, false):
 		if button.text == title:
@@ -385,7 +415,7 @@ func _check_settings() -> void:
 	assert(prefs.bar_tint(0.5, 1.0).is_equal_approx(middle))
 	assert(prefs.bar_tint(1.0, 0.5).is_equal_approx(Color(0, 0, 1, 0.8)))
 	_check_curve_settings()
-	_button("화면 배치").pressed.emit()
+	_category_button("layout").pressed.emit()
 	var width: HSlider = _control(bar.TIPS.display_size)
 	var height: HSlider = _control(bar.TIPS.display_size, 1)
 	for slider in [width, height]:
@@ -425,7 +455,7 @@ func _has_tip(tip: String) -> bool:
 
 func _check_curve_settings() -> void:
 	var prefs: Settings = bar.prefs
-	_button("곡선 설정").pressed.emit()
+	_category_button("curve").pressed.emit()
 	var check := _button(bar.captions.show_curve)
 	assert(check is CheckBox and not check.button_pressed and not prefs.show_curve)
 	check.button_pressed = true

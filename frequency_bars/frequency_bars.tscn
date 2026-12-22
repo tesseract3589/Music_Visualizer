@@ -1,8 +1,8 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bp1wima2fyqdg"]
 
-[ext_resource type="Script" path="res://frequency_bars/frequency_bars.gd" id="1"]
+[ext_resource type="Script" uid="uid://cjonw33gdsli8" path="res://frequency_bars/frequency_bars.gd" id="1"]
 
-[node name="FrequencyBars" type="Control"]
+[node name="FrequencyBars" type="Control" unique_id=788095463]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

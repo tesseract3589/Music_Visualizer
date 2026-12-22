@@ -1,8 +1,9 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
+#include "res://effects/lightning.gdshaderinc"
+
 uniform sampler2D bands : filter_nearest, repeat_disable;
-uniform sampler2D noise_table : filter_nearest, repeat_disable;
 uniform vec2 extent;
 uniform vec2 origin;
 uniform float radius;
@@ -13,39 +14,15 @@ uniform int shape;
 uniform bool reflection;
 uniform float default_roundness;
 uniform float roundness;
-uniform int spacing;
-uniform float variation;
-uniform int pattern;
 
 const int RECTANGLE = 0;
 const int TRIANGLE = 1;
 const int LIGHTNING = 3;
 
-vec2 corner(int band, float knot, float height, float half_width) {
-	if (knot <= 0.0) {
-		return vec2(0.0);
-	}
-	// Offset each band's lookup only when the pattern changes. Each end varies
-	// by half the range, so adjacent gaps vary by at most the full range.
-	int address = (band * 131 + int(knot) + pattern * 997) & 4095;
-	vec2 noise = texelFetch(noise_table, ivec2(address & 255, address >> 8), 0).rg;
-	float y = (knot + (noise.x - 0.5) * variation) * float(spacing);
-	if (y >= height) {
-		return vec2(0.0, height);
-	}
-	float side = float((int(knot) + band + pattern) & 1) * 2.0 - 1.0;
-	return vec2(side * half_width * mix(0.18, 1.0, noise.y), y);
-}
-
 float bolt_distance(int band, vec2 p, float height, float half_width) {
 	float stroke = min(half_width, clamp(half_width * 0.115, 0.65, 1.6));
 	float swing = max(0.0, half_width - stroke);
-	float knot = round(clamp(p.y, 0.0, height) / float(spacing));
-	vec2 a = corner(band, knot, height, swing);
-	vec2 b = corner(band, knot + (p.y < a.y ? -1.0 : 1.0), height, swing);
-	vec2 edge = b - a;
-	float t = clamp(dot(p - a, edge) / max(0.0001, dot(edge, edge)), 0.0, 1.0);
-	return length(p - a - edge * t) - stroke;
+	return bolt_axis_distance(p, band, swing, height) - stroke;
 }
 
 float corner_radius(float limit, float half_width) {

@@ -31,6 +31,7 @@ var _save_timer := Timer.new()
 
 
 func _ready() -> void:
+	get_window().title = toolbar.captions.window_title
 	get_window().min_size = Vector2i(840, 480)
 	preferences.load_preferences()
 	_save_timer.one_shot = true
@@ -56,7 +57,7 @@ func _ready() -> void:
 	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	_save_dialog.use_native_dialog = true
 	_save_dialog.title = messages.save_midi
-	_save_dialog.add_filter(MIDI_PATTERN, "MIDI")
+	_save_dialog.add_filter(MIDI_PATTERN, messages.midi_name)
 	_save_dialog.file_selected.connect(_on_save_selected)
 	add_child(_save_dialog)
 	_preset_dialog = FileDialog.new()
@@ -81,6 +82,7 @@ func switch_scene(scene: SceneType) -> void:
 		return
 	var song: Song
 	if roll:
+		playback.pause()
 		song = roll.song
 		remove_child(roll)
 		roll.queue_free()
@@ -118,7 +120,10 @@ func _restore_files() -> void:
 		else:
 			missing.append(messages.audio_name)
 	if not missing.is_empty():
-		toolbar.show_error(messages.restore_failed.format({"files": " / ".join(missing)}))
+		var files := missing[0]
+		if missing.size() == 2:
+			files = messages.restore_pair.format({"midi": messages.midi_name, "audio": messages.audio_name})
+		toolbar.show_error(messages.restore_failed.format({"files": files}))
 
 
 func _show_preview() -> void:
@@ -148,6 +153,8 @@ func _process(delta: float) -> void:
 	elif roll.time != playback.midi_time:
 		roll.time = playback.midi_time
 		roll.queue_redraw()
+	elif playback.time >= playback.duration and roll.has_method("finish_effects"):
+		roll.finish_effects(delta)
 	if toolbar.visible:
 		toolbar.refresh_playback()
 
@@ -265,7 +272,7 @@ func open_dialog(kind: String) -> void:
 		"audio":
 			_dialog.add_filter("*." + ", *.".join(AudioLoader.EXTENSIONS), messages.audio_formats)
 		"midi":
-			_dialog.add_filter(MIDI_PATTERN, "MIDI")
+			_dialog.add_filter(MIDI_PATTERN, messages.midi_name)
 	_dialog.current_file = ""
 	_dialog.popup_centered_ratio(0.75)
 
@@ -292,11 +299,18 @@ func _on_preset_selected(path: String) -> void:
 
 
 func _suggested_midi_path() -> String:
-	var stem := preferences.midi_path.get_basename() + "_Synced"
-	var path := stem + ".mid"
+	var folder := preferences.midi_path.get_base_dir()
+	var original := preferences.midi_path.get_file().get_basename()
+	var stem := messages.synced_midi_name.format({"filename": original}).validate_filename()
+	var path := folder.path_join(stem + ".mid")
+	var pattern := messages.numbered_midi_name
+	# A translation without the counter must still advance past existing files.
+	if "{number}" not in pattern:
+		pattern += "{number}"
 	var index := 2
 	while FileAccess.file_exists(path):
-		path = "%s_%d.mid" % [stem, index]
+		var filename := pattern.format({"number": index, "filename": stem}).validate_filename()
+		path = folder.path_join(filename + ".mid")
 		index += 1
 	return path
 

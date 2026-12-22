@@ -36,7 +36,7 @@ func set_audio_only(enabled: bool) -> void:
 		return
 	var position := audio_time
 	audio_only = enabled
-	# Keep the playing voice and MIDI offset intact across scene switches.
+	# Translate the paused position between the audio and MIDI timelines.
 	if not stream or position < 0.0 or position >= stream.get_length():
 		seek_to(clampf(position, 0.0, duration))
 	elif running or time > 0.0:
@@ -94,9 +94,18 @@ func set_offset(seconds: float) -> void:
 		seek_to(time)
 
 
+func pause() -> void:
+	# Cancel a delayed start as well as any sound already playing.
+	running = false
+	stop()
+
+
 func toggle() -> void:
-	running = not running
-	seek_to(0.0 if running and time >= duration else time)
+	if running:
+		pause()
+		return
+	running = true
+	seek_to(0.0 if time >= duration else time)
 
 
 func seek_to(seconds: float) -> void:

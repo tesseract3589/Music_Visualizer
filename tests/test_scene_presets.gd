@@ -61,11 +61,37 @@ func _run() -> void:
 	var song = app.roll.song
 	var piano: Settings = app.roll.prefs
 	piano.fall_speed = 2.5
+	piano.tile_width = 0.37
+	piano.tile_shape = Settings.TileShape.DROP
+	piano.tile_tail = Settings.TileTail.SMOKE
+	piano.smoke_wavelength = 130
+	piano.smoke_period_ms = 800
+	piano.bolt_spacing = 34
+	piano.bolt_variation = 0.78
+	piano.bolt_period_ms = 460
+	piano.tile_rect_roundness = 0.27
+	piano.tile_diamond_roundness = 0.55
 	piano.mode = Settings.Mode.TRACK
 	piano.colors[1] = Color("2a6cf3")
+	piano.set_track_color(22, Color("fc307f"))
+	piano.impact_width = 1.85
+	piano.impact_height = 0.65
 	piano.muted[1] = true
 	piano.expanded.tracks = true
 	piano.key_mode = Settings.KeyMode.CUSTOM
+	piano.impact_attack_ms = 45
+	piano.impact_release_ms = 1220
+	piano.spark_count = 28
+	piano.spark_size = 13
+	piano.spark_height = 156
+	piano.spark_spread = 70
+	piano.spark_lifetime_ms = 1450
+	piano.spark_color_mode = Settings.EffectColorMode.CUSTOM
+	piano.spark_color = Color("e29c8b")
+	piano.spark_transparency = 0.37
+	piano.impact_color_mode = Settings.EffectColorMode.CUSTOM
+	piano.impact_color = Color("6fcef5")
+	piano.impact_brightness = 1.45
 	piano.key_custom = Color("badefa")
 	assert(piano.load_photo(PHOTO))
 	bar._set_tab(1)
@@ -76,16 +102,94 @@ func _run() -> void:
 	assert(_notice(MSG.preset_saved.format({"scene": app.scene_types[0].title})))
 	bar._reset_scene_settings()
 	assert(not piano.photo and piano.muted.is_empty())
+	assert(is_equal_approx(piano.tile_width, 0.9))
 	bar._light(true)
 	_select(false, PIANO)
 	assert(app.preferences.light and bar.prefs == piano and app.roll.prefs == piano)
 	assert(piano.fall_speed == 2.5 and piano.tile_color(1) == Color("2a6cf3"))
+	assert(piano.tile_color(22) == Color("fc307f"))
+	assert(is_equal_approx(piano.impact_width, 1.85) and is_equal_approx(piano.impact_height, 0.65))
+	assert(is_equal_approx(piano.tile_width, 0.37))
+	assert(piano.tile_shape == Settings.TileShape.DROP and piano.tile_tail == Settings.TileTail.SMOKE)
+	assert(piano.smoke_wavelength == 130 and piano.smoke_period_ms == 800)
+	assert(piano.bolt_spacing == 34 and is_equal_approx(piano.bolt_variation, 0.78) and piano.bolt_period_ms == 460)
+	assert(is_equal_approx(piano.tile_rect_roundness, 0.27) and is_equal_approx(piano.tile_diamond_roundness, 0.55))
 	assert(piano.key_mode == Settings.KeyMode.CUSTOM and piano.key_custom == Color("badefa"))
+	assert(piano.impact_attack_ms == 45 and piano.impact_release_ms == 1220)
+	assert(piano.spark_count == 28 and piano.spark_size == 13 and piano.spark_height == 156)
+	assert(piano.spark_spread == 70 and piano.spark_lifetime_ms == 1450)
+	assert(piano.spark_color_mode == Settings.EffectColorMode.CUSTOM and piano.spark_color == Color("e29c8b"))
+	assert(piano.impact_color_mode == Settings.EffectColorMode.CUSTOM and piano.impact_color == Color("6fcef5"))
+	assert(is_equal_approx(piano.spark_transparency, 0.37) and is_equal_approx(piano.impact_brightness, 1.45))
 	assert(piano.use_photo and piano.photo and piano.muted == {1: true} and piano.expanded.tracks)
 	assert(Preset.new().load_file(PIANO, app.scene_types[0], 1).muted.is_empty())
+	for change in [{"tile_width": 1.01}, {"tile_shape": 3}, {"tile_tail": -1}, {"smoke_period_ms": 0},
+			{"impact_attack_ms": -1}, {"impact_release_ms": 3001},
+			{"impact_width": -0.01}, {"impact_height": 2.01},
+			{"spark_count": -1}, {"spark_size": 0}, {"spark_height": 481},
+			{"spark_spread": -1}, {"spark_lifetime_ms": 0},
+			{"spark_color_mode": -1}, {"impact_color_mode": 2},
+			{"spark_transparency": 1.01}, {"impact_brightness": 2.01},
+			{"bolt_spacing": 81}, {"bolt_variation": 1.01}, {"bolt_period_ms": 39},
+			{"smoke_wavelength": 12}, {"tile_rect_roundness": -1}, {"tile_diamond_roundness": 2}]:
+		var invalid := data.duplicate(true)
+		invalid.settings.merge(change, true)
+		_write(JSON.stringify(invalid))
+		assert(not Preset.new().load_file(EDITED, app.scene_types[0], 2))
+	var edited := data.duplicate(true)
+	for key in Settings.IMPACT_SIZE_KEYS:
+		edited.settings.erase(key)
+	edited.settings.colors.resize(16)
+	edited.version = 9
+	_write(JSON.stringify(edited))
+	var v9 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v9 and v9.impact_width == 1.0 and v9.impact_height == 1.0)
+	assert(v9.tile_color(1) == Color("2a6cf3") and v9.tile_color(16) != v9.tile_color(0))
+	for key in Settings.EFFECT_COLOR_KEYS:
+		edited.settings.erase(key)
+	edited.version = 8
+	edited.settings.tile_transparency = 0.25
+	_write(JSON.stringify(edited))
+	var v8 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v8 and v8.spark_color_mode == Settings.EffectColorMode.TILE and v8.impact_color_mode == Settings.EffectColorMode.TILE)
+	assert(v8.spark_transparency == 0.25 and v8.impact_brightness == 0.75)
+	for key in Settings.SPARK_KEYS:
+		edited.settings.erase(key)
+	edited.version = 7
+	_write(JSON.stringify(edited))
+	var v7 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v7 and v7.impact_attack_ms == 45 and v7.impact_release_ms == 1220)
+	assert(v7.spark_count == 10 and v7.spark_size == 4 and v7.spark_height == 84)
+	assert(v7.spark_spread == 48 and v7.spark_lifetime_ms == 650)
+	for key in Settings.IMPACT_KEYS:
+		edited.settings.erase(key)
+	edited.version = 6
+	_write(JSON.stringify(edited))
+	var v6 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v6 and v6.impact_attack_ms == 20 and v6.impact_release_ms == 420 and v6.bolt_spacing == 34)
+	for key in Settings.BOLT_KEYS:
+		edited.settings.erase(key)
+	edited.version = 5
+	edited.settings.tile_tail = Settings.TileTail.LIGHTNING
+	_write(JSON.stringify(edited))
+	var previous := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(previous and previous.tile_shape == Settings.TileShape.DROP and previous.tile_tail == Settings.TileTail.LIGHTNING)
+	assert(previous.bolt_spacing == 16 and previous.bolt_variation == 0.45 and previous.bolt_period_ms == 140)
+	for key in Settings.TILE_SHAPE_KEYS:
+		edited.settings.erase(key)
+	for version in [4, 3, 2, 1]:
+		if version < 4:
+			edited.settings.erase("tile_width")
+		edited.version = version
+		_write(JSON.stringify(edited))
+		var restored := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+		assert(restored and restored.fall_speed == 2.5 and is_equal_approx(restored.tile_width, 0.37 if version == 4 else 0.9))
+		assert(restored.tile_shape == Settings.TileShape.RECTANGLE and restored.tile_tail == Settings.TileTail.BASIC)
+		assert(is_equal_approx(restored.tile_rect_roundness, 0.7))
 
 	app.switch_scene(app.scene_types[1])
 	var bars: Settings = bar.prefs
+	assert(bars.bolt_spacing == 16 and bars.bolt_variation == 0.45 and bars.bolt_period_ms == 140)
 	bars.bar_count = 123
 	bars.bar_type = Settings.BarType.CIRCULAR
 	bars.bar_rotation = 94
@@ -137,6 +241,7 @@ func _run() -> void:
 	assert(app.roll.song == song and bar._panel.get_global_rect().end.y <= bar.size.y)
 	_check_invalid_files()
 	app.switch_scene(app.scene_types[0])
+	assert(bar.prefs.bolt_spacing == 34 and is_equal_approx(bar.prefs.bolt_variation, 0.78) and bar.prefs.bolt_period_ms == 460)
 	bar._set_tab(1)
 	_select(false, BARS)
 	assert(bar.prefs.photo and bar.prefs.fall_speed == 2.5 and app.roll.song == song)
@@ -160,7 +265,7 @@ func _write(content: String) -> void:
 
 func _check_invalid_files() -> void:
 	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BARS))
-	assert(not original.settings.has("key_mode") and not original.settings.has("light"))
+	assert(not original.settings.has("key_mode") and not original.settings.has("tile_width") and not original.settings.has("light"))
 	var prefs: Settings = bar.prefs
 	var legacy := original.duplicate(true)
 	legacy.version = 2
@@ -170,7 +275,7 @@ func _check_invalid_files() -> void:
 	var restored := Preset.new().load_file(EDITED, app.scene_types[1], 2)
 	assert(restored.display_origin().is_equal_approx(Vector2(0.126, 0.2)))
 	legacy.version = 1
-	for key in Settings.SHAPE_KEYS:
+	for key in Settings.SHAPE_KEYS + Settings.BOLT_KEYS:
 		legacy.settings.erase(key)
 	_write(JSON.stringify(legacy))
 	restored = Preset.new().load_file(EDITED, app.scene_types[1], 2)

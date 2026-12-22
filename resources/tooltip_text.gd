@@ -55,6 +55,20 @@ extends Resource
 @export_multiline var single_color: String
 @export_multiline var track_color: String
 
+@export_group("타일 모양")
+@export_multiline var tile_width: String
+@export_multiline var tile_shape: String
+@export_multiline var tile_rectangle: String
+@export_multiline var tile_diamond: String
+@export_multiline var tile_roundness: String
+@export_multiline var drop: String
+@export_multiline var tile_tail: String
+@export_multiline var basic_tail: String
+@export_multiline var smoke: String
+@export_multiline var smoke_wavelength: String
+@export_multiline var smoke_period_ms: String
+@export_multiline var lightning_tail: String
+
 @export_group("트랙 설정")
 @export_multiline var track_name: String
 @export_multiline var tracks: String
@@ -72,6 +86,23 @@ extends Resource
 @export_multiline var key_depth: String
 @export_multiline var show_octaves: String
 
+@export_group("드롭 이펙트")
+@export_multiline var effect_tile: String
+@export_multiline var effect_custom: String
+@export_multiline var spark_color: String
+@export_multiline var spark_transparency: String
+@export_multiline var spark_count: String
+@export_multiline var spark_size: String
+@export_multiline var spark_height: String
+@export_multiline var spark_spread: String
+@export_multiline var spark_lifetime_ms: String
+@export_multiline var impact_color: String
+@export_multiline var impact_brightness: String
+@export_multiline var impact_width: String
+@export_multiline var impact_height: String
+@export_multiline var impact_attack_ms: String
+@export_multiline var impact_release_ms: String
+
 @export_group("막대 유형과 모양")
 @export_multiline var bar_type: String
 @export_multiline var bar_rotation: String
@@ -85,6 +116,8 @@ extends Resource
 @export_multiline var diamond: String
 @export_multiline var lightning: String
 @export_multiline var bar_roundness: String
+
+@export_group("번개 공통 설정")
 @export_multiline var bolt_spacing: String
 @export_multiline var bolt_variation: String
 @export_multiline var bolt_period_ms: String
