@@ -22,6 +22,7 @@ var _segments := 0
 var _samples := 0
 var _closed := false
 var _config := []
+var _pattern_tick := 0
 # RGBA on row 0, length, reflection strength and independent curve level on row 1.
 var _data := Image.create_empty(Settings.MAX_BARS, 2, false, Image.FORMAT_RGBAF)
 var _bands := ImageTexture.create_from_image(_data)
@@ -43,8 +44,11 @@ func _init() -> void:
 	curve.material = _line
 
 
-func set_pattern(pattern: int) -> void:
-	_shader.set_shader_parameter("pattern", pattern & FastRandom.MASK)
+func set_pattern(cycles: float, staggered: bool) -> void:
+	var tick := FastRandom.bolt_tick(cycles, staggered)
+	if tick != _pattern_tick:
+		_pattern_tick = tick
+		_shader.set_shader_parameter("pattern_tick", tick)
 
 
 func configure(area: Rect2, prefs: Settings) -> void:

@@ -6,7 +6,9 @@ const Settings = preload("res://scene_settings.gd")
 const FONT = preload("res://assets/font/GhostyRoundGhost-Regular.ttf")
 const SHADER = preload("res://piano_drop/keyboard.gdshader")
 
-var formats := preload("res://resources/formats.tres")
+const Texts = preload("res://resources/localization.gd")
+var formats: Texts.Formats:
+	get: return Texts.formats
 var _labels := Node2D.new()
 var _octaves := true
 var _rects := {}
@@ -74,6 +76,11 @@ func update_keys(prefs: Settings, hits: Dictionary, depths: Dictionary) -> void:
 			multimesh.set_instance_custom_data(i, press)
 			dirty = dirty or pitch % 12 == 0
 	if dirty:
+		_labels.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_inside_tree():
 		_labels.queue_redraw()
 
 

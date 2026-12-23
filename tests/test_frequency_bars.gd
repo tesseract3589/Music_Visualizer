@@ -326,13 +326,18 @@ func _check_shape_controls() -> void:
 	_control(bar.TIPS.bolt_variation).value = 45
 	_control(bar.TIPS.bolt_period_ms).value = 200
 	assert(prefs.bolt_spacing == 24 and prefs.bolt_variation == 0.45 and prefs.bolt_period_ms == 200)
-	var before := roll._pattern
+	var before := roll.field._pattern_tick
 	roll.update_audio(player, true, 0.19)
-	assert(roll._pattern == before)
+	assert(roll.field._pattern_tick == before)
+	_button(bar.captions.bolt_async).button_pressed = true
+	roll.update_audio(player, true, 0.0)
+	assert(prefs.bolt_async and roll.field._pattern_tick == before + 7)
+	_button(bar.captions.bolt_sync).button_pressed = true
 	roll.update_audio(player, true, 0.02)
-	assert(roll._pattern == before + 1)
+	assert(not prefs.bolt_async and roll.field._pattern_tick == before + 8)
 	_choose_mode(bar.TIPS.bar_shape, bar.captions.rectangle)
 	assert(not _has_tip(bar.TIPS.bolt_spacing) and not _has_tip(bar.TIPS.bolt_period_ms))
+	assert(not _has_tip(bar.TIPS.bolt_async) and not _has_tip(bar.TIPS.bolt_sync))
 	assert(_control(bar.TIPS.bar_roundness).value == 30)
 	assert(prefs.triangle_roundness == 0.85 and prefs.diamond_roundness == 1.0)
 	bar._reset_scene_settings()

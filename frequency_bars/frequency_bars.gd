@@ -11,8 +11,11 @@ const DisplayLayout = preload("res://frequency_bars/display_layout.gd")
 const FONT = preload("res://assets/font/GhostyRoundGhost-Regular.ttf")
 const TICKS := [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
-var messages := preload("res://resources/messages.tres")
-var formats := preload("res://resources/formats.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
+var formats: Texts.Formats:
+	get: return Texts.formats
 var prefs: SceneSettings
 var song: Song
 var time := 0.0
@@ -31,8 +34,7 @@ var _settled := true
 var field := BarField.new()
 var _overlay := Node2D.new()
 var _overlay_key := []
-var _pattern := 0
-var _pattern_ms := 0.0
+var _bolt_cycles := 0.0
 var _glow := GradientTexture2D.new()
 
 
@@ -65,12 +67,10 @@ func update_audio(player: Playback, editing: bool, delta: float) -> void:
 		layout.visible = editing
 		queue_redraw()
 	var animate := _releasing or (player.running and not _settled) or (editing and not player.stream)
-	if animate and prefs.bar_width > 0 and prefs.bar_shape == SceneSettings.BarShape.LIGHTNING:
-		_pattern_ms += delta * 1000.0
-		if _pattern_ms >= prefs.bolt_period_ms:
-			_pattern += floori(_pattern_ms / prefs.bolt_period_ms)
-			_pattern_ms = fmod(_pattern_ms, prefs.bolt_period_ms)
-			field.set_pattern(_pattern)
+	if prefs.bar_width > 0 and prefs.bar_shape == SceneSettings.BarShape.LIGHTNING:
+		if animate:
+			_bolt_cycles += delta * 1000.0 / prefs.bolt_period_ms
+		field.set_pattern(_bolt_cycles, prefs.bolt_async)
 	var changed := _stream != player.stream or levels.size() != prefs.bar_count
 	if _stream != player.stream:
 		_stream = player.stream
@@ -184,6 +184,11 @@ func _draw() -> void:
 		prefs.background, prefs.background_transparency, prefs.bar_root, prefs.bar_rotation, prefs.bar_count]
 	if key != _overlay_key:
 		_overlay_key = key
+		_overlay.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_inside_tree():
 		_overlay.queue_redraw()
 
 

@@ -16,9 +16,38 @@ class Note:
 		end = release
 
 
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+
+# Keep names from the file separate from the generated part of the caption.
+# The sync worker can share this metadata without reading the active language.
+class TrackPart:
+	var title: String
+	var fallback_number: int
+	var port: int
+	var channel: int
+
+	func display_name(messages: Texts.Messages) -> String:
+		var name := title
+		if fallback_number:
+			name = messages.track_name.format({"number": fallback_number})
+		var pattern := messages.port_channel_name if port else messages.channel_name
+		var part := pattern.format({"port": port, "number": channel})
+		return messages.track_channel_name.format({"channel": part, "name": name}) if name else part
+
+
 var notes: Array[Note] = []
-var tracks := PackedStringArray()
+var parts: Array[TrackPart] = []
+var _preview := false
+var tracks := PackedStringArray():
+	get:
+		if _preview:
+			return PackedStringArray([Texts.messages.preview_left, Texts.messages.preview_right])
+		if parts.is_empty():
+			return tracks
+		var names := PackedStringArray()
+		for part in parts:
+			names.append(part.display_name(Texts.messages))
+		return names
 var duration := 0.0
 var low := 21
 var high := 108
@@ -47,7 +76,7 @@ func first_at(seconds: float) -> int:
 
 
 func make_preview() -> void:
-	tracks = PackedStringArray([messages.preview_left, messages.preview_right])
+	_preview = true
 	var chords := [
 		[38, 45, 53, 60, 65, 69, 76, 81], [34, 41, 53, 62, 65, 70, 77, 84],
 		[41, 48, 57, 60, 64, 69, 76, 81], [36, 43, 52, 59, 64, 67, 74, 79],

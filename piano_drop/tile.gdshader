@@ -38,6 +38,8 @@ void vertex() {
 		vec3 values = effect_values(int(note.z)).rgb;
 		// Vary the phase, curl and amplitude without altering the user's period.
 		smoke = vec3(TAU * (values.r - phase), TAU * values.g, 0.32 + 0.16 * values.b);
+	} else if (shape == DROP && tail == LIGHTNING) {
+		note.z = float(bolt_base(int(note.z)));
 	}
 }
 
@@ -69,7 +71,7 @@ float coverage(float d, float pixel) {
 // Maintain the horizontal cross-section of a wide trail even on steep bends.
 // A thin centre line connects nearly horizontal segments at high variation.
 float bolt_trail(vec2 p, float reach, float width, float pixel) {
-	int base = int(note.z) * 131 + pattern * 997;
+	int base = int(note.z);
 	float i = round(p.y / float(spacing));
 	vec2 a = bolt_knot(base, i, reach, -1.0);
 	vec2 b = bolt_knot(base, i + (p.y < a.y ? -1.0 : 1.0), reach, -1.0);

@@ -8,7 +8,7 @@ param(
 
 # Leave categories independent so UI changes do not start decoders or GPU tests.
 $groups = [ordered]@{
-    ui          = @('visualizer', 'messages')
+    ui          = @('visualizer', 'messages', 'localization')
     settings    = @('scene_presets', 'session')
     piano       = @('piano_render', 'impact_light')
     bars        = @('frequency_bars', 'bar_render')
@@ -56,7 +56,7 @@ foreach ($test in ($selected | Select-Object -Unique)) {
         $code = $LASTEXITCODE
         $output | ForEach-Object { Write-Output "$_" }
         # Godot may return 0 after an assertion stops the script or --quit-after expires.
-        $marker = if ($benchmark) { 'Drop LIGHTNING: frame' } else { 'checks passed|Audio filters passed' }
+        $marker = if ($benchmark) { 'Bars LIGHTNING async: frame' } else { 'checks passed|Audio filters passed' }
         $log = $output -join "`n"
         if ($code -ne 0 -or $log -match 'ERROR:|Assertion failed' -or $log -notmatch $marker) {
             throw "Failed $file ($mode)"

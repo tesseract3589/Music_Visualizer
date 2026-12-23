@@ -291,6 +291,33 @@ func _check_variation(pixels: float) -> void:
 		roll.time = 0.0
 		assert((await _frame()).get_region(area).get_data() == stable)
 
+	# Keep the notes still and compare half a cycle with both sync endpoints.
+	# Start both captures from the same batch origin for pixel-exact positions.
+	roll.time = 4.0
+	await _frame()
+	roll.time = 0.1
+	prefs.bolt_period_ms = 200
+	var before := await _frame()
+	prefs.bolt_period_ms = 100
+	var after := await _frame()
+	prefs.bolt_period_ms = 200
+	prefs.bolt_async = true
+	var staggered := await _frame()
+	var advanced := 0
+	for i in 3:
+		var region := Rect2i(x - radius, bottom - i * GAP - 80, radius * 2, 64)
+		var tail := staggered.get_region(region).get_data()
+		assert(before.get_region(region).get_data() != after.get_region(region).get_data())
+		if tail == after.get_region(region).get_data():
+			advanced += 1
+		else:
+			assert(tail == before.get_region(region).get_data())
+	assert(advanced > 0 and advanced < 3)
+	roll.time = 4.0
+	await _frame()
+	roll.time = 0.1
+	assert(staggered.get_data() == (await _frame()).get_data())
+
 	# Compare two strikes at the same age with tiles hidden.
 	prefs.tile_width = 0.0
 	roll.time = song.notes[1].start + 0.25

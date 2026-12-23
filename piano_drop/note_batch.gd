@@ -99,7 +99,8 @@ func animate(elapsed: float, time: float, prefs: Settings) -> void:
 		if prefs.tile_tail == Settings.TileTail.SMOKE:
 			_shader.set_shader_parameter("phase", fposmod(time * 1000.0 / prefs.smoke_period_ms, 1.0))
 		elif prefs.tile_tail == Settings.TileTail.LIGHTNING:
-			_shader.set_shader_parameter("pattern", floori(time * 1000.0 / prefs.bolt_period_ms) & FastRandom.MASK)
+			var cycles := time * 1000.0 / prefs.bolt_period_ms
+			_shader.set_shader_parameter("pattern_tick", FastRandom.bolt_tick(cycles, prefs.bolt_async))
 
 
 func animate_sparks(elapsed: float) -> void:

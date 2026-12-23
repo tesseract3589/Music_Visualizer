@@ -187,7 +187,7 @@ func _check_menus() -> void:
 	await _click(_find_button(bar.messages.audio_formats))
 	assert(requested == "audio")
 	bar.close_menu()
-	await _click(_find_button(bar.captions.settings, bar._bar))
+	await _click(bar._settings_button)
 	await _click(_find_button(bar.captions.light), MOUSE_BUTTON_WHEEL_DOWN)
 	assert(bar._menu == "settings", "Scrolling must not dismiss settings")
 	await _click(_find_button(bar.captions.light))
@@ -317,8 +317,20 @@ func _check_tile_shapes() -> void:
 	variation.value = 0
 	vibration.value = 410
 	assert(bar.prefs.bolt_spacing == 32 and bar.prefs.bolt_variation == 0.0 and bar.prefs.bolt_period_ms == 410)
+	var together := _find_tip(bar.TIPS.bolt_sync)
+	var separate := _find_tip(bar.TIPS.bolt_async)
+	assert(together is CheckBox and separate is CheckBox and together.button_group == separate.button_group)
+	assert(together.button_pressed and not separate.button_pressed)
+	bar._settings_scroll.ensure_control_visible(separate)
+	await _click(separate)
+	await _click(separate)
+	assert(bar.prefs.bolt_async and separate.button_pressed and not together.button_pressed)
+	await _click(together)
+	assert(not bar.prefs.bolt_async and together.button_pressed and not separate.button_pressed)
 	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.diamond)
 	assert(not _find_slider(bar.TIPS.bolt_spacing) and not _find_slider(bar.TIPS.bolt_period_ms))
+	for button in bar._sections.find_children("*", "CheckBox", true, false):
+		assert(button.tooltip_text not in [bar.TIPS.bolt_sync, bar.TIPS.bolt_async])
 	assert(_find_slider(bar.TIPS.tile_roundness).value == 100)
 	await _choose_tile_option(bar.TIPS.tile_shape, bar.captions.rectangle)
 	assert(_find_slider(bar.TIPS.tile_roundness).value == 23)
@@ -575,7 +587,7 @@ func _find_slider(tip: String) -> HSlider:
 func _category_button(id: String) -> Button:
 	for category in bar._scene.categories:
 		if category.id == id:
-			return _find_button(category.title)
+			return _find_button(category.display_title)
 	assert(false, id)
 	return null
 

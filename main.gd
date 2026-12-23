@@ -11,7 +11,9 @@ const ScenePreset = preload("res://scene_preset.gd")
 const MIDI_PATTERN := "*.mid, *.midi"
 
 @export var scene_types: Array[SceneType] = []
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
 var roll
 @onready var playback := $Playback
 @onready var toolbar := $Toolbar
@@ -31,15 +33,16 @@ var _save_timer := Timer.new()
 
 
 func _ready() -> void:
-	get_window().title = toolbar.captions.window_title
-	get_window().min_size = Vector2i(840, 480)
 	preferences.load_preferences()
+	Texts.select(preferences.language)
+	get_window().min_size = Vector2i(840, 480)
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.25
 	_save_timer.timeout.connect(_save_preferences)
 	add_child(_save_timer)
 	toolbar.configure(preferences, playback, scene_types)
 	toolbar.scene_requested.connect(switch_scene)
+	toolbar.language_requested.connect(_change_language)
 	toolbar.open_requested.connect(open_dialog)
 	toolbar.sync_requested.connect(_toggle_sync)
 	toolbar.save_requested.connect(_open_save_dialog)
@@ -56,16 +59,14 @@ func _ready() -> void:
 	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	_save_dialog.use_native_dialog = true
-	_save_dialog.title = messages.save_midi
-	_save_dialog.add_filter(MIDI_PATTERN, messages.midi_name)
 	_save_dialog.file_selected.connect(_on_save_selected)
 	add_child(_save_dialog)
 	_preset_dialog = FileDialog.new()
 	_preset_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_preset_dialog.use_native_dialog = true
-	_preset_dialog.add_filter("*.json", messages.preset_filter)
 	_preset_dialog.file_selected.connect(_on_preset_selected)
 	add_child(_preset_dialog)
+	_refresh_window_text()
 	get_window().files_dropped.connect(_files_dropped)
 	var initial := scene_types[0]
 	for scene in scene_types:
@@ -74,6 +75,25 @@ func _ready() -> void:
 			break
 	switch_scene(initial)
 	_restore_files()
+
+
+func _refresh_window_text() -> void:
+	get_window().title = Texts.labels.window_title
+	_save_dialog.title = messages.save_midi
+	_save_dialog.clear_filters()
+	_save_dialog.add_filter(MIDI_PATTERN, messages.midi_name)
+	_preset_dialog.clear_filters()
+	_preset_dialog.add_filter("*.json", messages.preset_filter)
+
+
+func _change_language(code: String) -> void:
+	if code == preferences.language:
+		return
+	preferences.language = code
+	Texts.select(preferences.language)
+	_refresh_window_text()
+	toolbar.refresh_language(roll.song.tracks)
+	_save_preferences()
 
 
 func switch_scene(scene: SceneType) -> void:
@@ -278,7 +298,7 @@ func open_dialog(kind: String) -> void:
 
 
 func _open_preset_dialog(saving: bool) -> void:
-	var fields := {"scene": _current_scene.title}
+	var fields := {"scene": _current_scene.display_title}
 	_preset_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
 	_preset_dialog.title = (messages.preset_save_title if saving else messages.preset_load_title).format(fields)
 	_preset_dialog.current_file = messages.preset_name.format(fields).validate_filename() + ".json" if saving else ""

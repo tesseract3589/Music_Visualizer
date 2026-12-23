@@ -72,9 +72,27 @@ func _run() -> void:
 	var second_band := image.get_region(Rect2i(100, 220, 80, 200))
 	assert(first_band.get_data() != second_band.get_data(), "Equal-height bolts must have different bends")
 	assert(image.get_data() == (await _frame()).get_data())
-	field.set_pattern(1)
-	assert(image.get_data() != (await _frame()).get_data())
-	field.set_pattern(0)
+	field.set_pattern(0.99, false)
+	assert(image.get_data() == (await _frame()).get_data())
+	field.set_pattern(1.0, false)
+	var next := await _frame()
+	# Each of the first eight bands advances once, on a different eighth.
+	var previous := image
+	for step in range(1, 9):
+		field.set_pattern(step / 8.0, true)
+		var current := await _frame()
+		var changed := 0
+		for band in 8:
+			var area := Rect2i(22 + band * 80, 220, 76, 160)
+			if current.get_region(area).get_data() != previous.get_region(area).get_data():
+				changed += 1
+				assert(current.get_region(area).get_data() == next.get_region(area).get_data())
+		assert(changed == 1)
+		previous = current
+	assert(previous.get_data() == next.get_data())
+	field.set_pattern(4096.0, true)
+	assert(image.get_data() == (await _frame()).get_data())
+	field.set_pattern(0.0, true)
 	assert(image.get_data() == (await _frame()).get_data())
 	prefs.bar_width = 0
 	field.configure(AREA, prefs)

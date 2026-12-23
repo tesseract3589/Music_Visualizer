@@ -41,7 +41,7 @@ const MIN_DISPLAY := 0.1
 const MAX_DISPLAY := 3.0
 # Leave a strip to grab when the rest of the display is outside the viewport.
 const MIN_VISIBLE := MIN_DISPLAY * 0.5
-const BOLT_KEYS := ["bolt_spacing", "bolt_variation", "bolt_period_ms"]
+const BOLT_KEYS := ["bolt_spacing", "bolt_variation", "bolt_period_ms", "bolt_async"]
 const COMMON_KEYS := ["background", "background_transparency", "photo_path", "use_photo", "expanded"] + BOLT_KEYS
 const TILE_SHAPE_KEYS := ["tile_shape", "tile_tail", "smoke_wavelength", "smoke_period_ms"] + TILE_ROUNDNESS_KEYS
 const IMPACT_KEYS := ["impact_attack_ms", "impact_release_ms"]
@@ -170,6 +170,7 @@ var bolt_variation := 0.45:
 var bolt_period_ms := 140:
 	set(value):
 		bolt_period_ms = clampi(value, MIN_BOLT_PERIOD, MAX_BOLT_PERIOD)
+var bolt_async := false
 var bar_count := 64:
 	set(value):
 		bar_count = clampi(value, MIN_BARS, MAX_BARS)

@@ -9,7 +9,9 @@ const MAX_DELTA := 0x0fffffff
 # microsecond. Treat that as zero to avoid encoding a zero-length tempo.
 const TIME_EPSILON := 0.0000005
 
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
 # Empty or customized messages must not change parsing or export decisions.
 var _error_key := ""
 var error: String:

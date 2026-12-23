@@ -2,10 +2,15 @@ extends RefCounted
 
 const SceneSettings = preload("res://scene_settings.gd")
 const FILE := "user://preferences.cfg"
-const SESSION_KEYS := ["light", "scene_id", "midi_path", "audio_path", "audio_offset"]
+const SESSION_KEYS := ["language", "light", "scene_id", "midi_path", "audio_path", "audio_offset"]
 const SCENE_PREFIX := "scene."
 
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
+var language := Texts.DEFAULT:
+	set(value):
+		language = value if value in Texts.PACKS else Texts.DEFAULT
 var light := false
 var scene_id := ""
 var scene: SceneSettings

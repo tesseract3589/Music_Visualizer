@@ -7,10 +7,14 @@ extends Resource
 @export var hide_shortcut: String
 
 @export_group("공통 설정")
+## 톱니바퀴 버튼의 접근성 이름입니다. 화면에는 아이콘만 표시합니다.
 @export var settings: String
 @export var ui: String
 @export var visual: String
 @export var theme: String
+@export var language: String
+## 언어 선택 버튼에 항상 이 언어의 원래 이름을 표시합니다.
+@export var language_name: String
 @export var light: String
 @export var dark: String
 @export var reset_scene: String
@@ -86,6 +90,8 @@ extends Resource
 @export var bolt_spacing: String
 @export var bolt_variation: String
 @export var bolt_period_ms: String
+@export var bolt_sync: String
+@export var bolt_async: String
 
 @export_group("주파수 막대와 곡선")
 @export var bar_count: String

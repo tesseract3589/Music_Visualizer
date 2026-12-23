@@ -8,6 +8,13 @@ const MASK := WIDTH * HEIGHT - 1
 static var _table: ImageTexture
 
 
+# lightning.gdshaderinc uses the low three bits for eighths of a period.
+# In sync mode the low bits stay zero for the entire period.
+static func bolt_tick(cycles: float, staggered: bool) -> int:
+	var tick := floori(cycles * 8.0) if staggered else floori(cycles) * 8
+	return tick & (MASK * 8 + 7)
+
+
 static func texture() -> ImageTexture:
 	if _table == null:
 		var words := PackedInt32Array()

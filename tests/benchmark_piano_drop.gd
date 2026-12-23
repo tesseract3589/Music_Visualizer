@@ -2,6 +2,8 @@ extends SceneTree
 
 ## Run with --resolution 1280x720 --disable-vsync. No user files or audio.
 const Piano = preload("res://piano_drop/piano_drop.tscn")
+const Bars = preload("res://frequency_bars/frequency_bars.tscn")
+const Playback = preload("res://music/playback.gd")
 const Song = preload("res://music/song.gd")
 const Settings = preload("res://scene_settings.gd")
 const FRAMES := 120
@@ -40,10 +42,26 @@ func _run() -> void:
 	for tail in Settings.TileTail.values():
 		roll.prefs.tile_tail = tail
 		await _sample("Drop " + Settings.TileTail.keys()[tail], dense, 80.0)
+		if tail == Settings.TileTail.LIGHTNING:
+			roll.prefs.bolt_async = true
+			await _sample("Drop LIGHTNING async", dense, 80.0)
+			roll.prefs.bolt_async = false
+	roll.free()
+	roll = Bars.instantiate()
+	roll.prefs = Settings.new()
+	roll.prefs.bar_count = Settings.MAX_BARS
+	roll.prefs.bar_shape = Settings.BarShape.LIGHTNING
+	roll.prefs.bar_width = 1.0
+	root.add_child(roll)
+	var player := Playback.new()
+	await _sample("Bars LIGHTNING", null, 0.0, player)
+	roll.prefs.bolt_async = true
+	await _sample("Bars LIGHTNING async", null, 0.0, player)
+	player.free()
 	quit()
 
 
-func _sample(label: String, song: Song, start: float) -> void:
+func _sample(label: String, song: Song, start: float, player: Playback = null) -> void:
 	roll.set_song(song)
 	var frames := PackedFloat64Array()
 	var preparation := PackedFloat64Array()
@@ -52,7 +70,10 @@ func _sample(label: String, song: Song, start: float) -> void:
 	await process_frame
 	for i in FRAMES + WARMUP:
 		var before := Time.get_ticks_usec()
-		roll.time = start + i / 60.0
+		if player:
+			roll.update_audio(player, true, 1.0 / 60.0)
+		else:
+			roll.time = start + i / 60.0
 		roll.queue_redraw()
 		await RenderingServer.frame_pre_draw
 		var prepared := Time.get_ticks_usec()

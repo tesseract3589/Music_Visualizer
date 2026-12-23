@@ -7,6 +7,7 @@ extends Resource
 @export_group("상단 바")
 @export_multiline var scene: String
 @export_multiline var file: String
+## 톱니바퀴 버튼에 마우스를 올리면 표시되는 설명입니다.
 @export_multiline var settings: String
 @export_multiline var hide: String
 
@@ -37,6 +38,7 @@ extends Resource
 @export_group("UI 설정")
 @export_multiline var ui: String
 @export_multiline var theme: String
+@export_multiline var language: String
 
 @export_group("장면 설정")
 @export_multiline var visual: String
@@ -121,6 +123,8 @@ extends Resource
 @export_multiline var bolt_spacing: String
 @export_multiline var bolt_variation: String
 @export_multiline var bolt_period_ms: String
+@export_multiline var bolt_sync: String
+@export_multiline var bolt_async: String
 
 @export_group("주파수 막대")
 @export_multiline var bar_count: String

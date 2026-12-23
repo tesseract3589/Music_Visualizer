@@ -22,7 +22,9 @@ class Track:
 		return data.slice(offsets[index], offsets[index + 1])
 
 
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
 # Empty or customized messages must not change parsing or export decisions.
 var _error_key := ""
 var error: String:
@@ -203,13 +205,15 @@ func _read_track(song: Song) -> void:
 	# several ports/channels in one track or reuse a channel in another.
 	var ordered := parts.keys()
 	ordered.sort()
-	if title.is_empty() and format == 1 and ordered.size() > 1:
-		title = messages.track_name.format({"number": tracks.size()})
+	var needs_number := title.is_empty() and format == 1 and ordered.size() > 1
 	for part in ordered:
-		parts[part] = song.tracks.size()
-		var pattern := messages.port_channel_name if has_port else messages.channel_name
-		var channel := pattern.format({"port": (part >> 4) + 1, "number": (part & 15) + 1})
-		song.tracks.append(messages.track_channel_name.format({"name": title, "channel": channel}) if title else channel)
+		parts[part] = song.parts.size()
+		var entry := Song.TrackPart.new()
+		entry.title = title
+		entry.fallback_number = tracks.size() if needs_number else 0
+		entry.port = (part >> 4) + 1 if has_port else 0
+		entry.channel = (part & 15) + 1
+		song.parts.append(entry)
 	for i in range(first_note, song.notes.size()):
 		var note := song.notes[i]
 		note.track = parts[note.track]

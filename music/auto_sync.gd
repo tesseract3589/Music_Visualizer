@@ -11,8 +11,10 @@ const MAX_CHANGE := 3
 const MAX_WORK_BYTES := 160 * 1024 * 1024
 const BACK_BIAS := 8 # Encode signed column changes in one byte.
 
-var messages := preload("res://resources/messages.tres")
-var error := ""
+const Texts = preload("res://resources/localization.gd")
+var _error_key := ""
+var error: String:
+	get: return Texts.messages.get(_error_key) if _error_key else ""
 var _mutex := Mutex.new()
 var _percent := 0
 var _cancelled := false
@@ -58,27 +60,29 @@ func run(song: Song, source: AudioStream) -> Song:
 			if groups % 4 == 2:
 				validation[row] = true
 	if groups < 16 or frames <= 0:
-		error = messages.sync_few_notes
+		_error_key = "sync_few_notes"
 		return null
 	if frames * pitches.size() * 4 + rows * WIDTH > MAX_WORK_BYTES:
-		error = messages.sync_memory
+		_error_key = "sync_memory"
 		return null
 
 	var features := Features.new().extract(source, pitches.keys(), _report)
 	if features.is_empty():
-		error = messages.sync_audio
+		_error_key = "sync_audio"
 		return null
 	# Reserve entire time groups, so notes in the same chord cannot leak
 	# into the check. Only refit with all attacks if withheld notes agree.
 	if not _fit(song, features, frames, rows, validation):
 		return null
 	if not _consistent(song, features, validation):
-		error = messages.sync_mismatch
+		_error_key = "sync_mismatch"
 		return null
 	if not _fit(song, features, frames, rows, {}):
 		return null
 	var adjusted := Song.new()
-	adjusted.tracks = song.tracks.duplicate()
+	adjusted.parts = song.parts
+	if song.parts.is_empty():
+		adjusted.tracks = song.tracks.duplicate()
 	for note in song.notes:
 		var onset := maxf(0.0, map_seconds(note.start))
 		var end := maxf(onset + 0.01, map_seconds(note.end))

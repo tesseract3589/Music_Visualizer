@@ -6,6 +6,7 @@ signal save_requested
 signal preset_requested(saving: bool)
 signal detach_requested
 signal scene_requested(scene: SceneType)
+signal language_requested(code: String)
 signal display_wheel(event: InputEventMouseButton)
 signal updated
 
@@ -24,17 +25,26 @@ const CONTENT_TOP := 94.0
 const EXPAND := Control.SIZE_EXPAND_FILL
 
 # Read editable strings from the resource, without folding them into script constants.
-var TIPS := preload("res://resources/tooltips.tres")
-var messages := preload("res://resources/messages.tres")
-var captions := preload("res://resources/labels.tres")
-var formats := preload("res://resources/formats.tres")
-var _tile_modes := [captions.auto_color, captions.single_color, captions.track_color]
-var _color_modes := [captions.single, captions.global_color, captions.per_bar]
-var key_modes := {
-	SceneSettings.KeyMode.TILE: captions.tile_color,
-	SceneSettings.KeyMode.CUSTOM: captions.key_custom,
-	SceneSettings.KeyMode.MONOCHROME: captions.key_mono,
-}
+const Texts = preload("res://resources/localization.gd")
+var TIPS: Texts.Tooltips:
+	get: return Texts.tooltips
+var messages: Texts.Messages:
+	get: return Texts.messages
+var captions: Texts.Labels:
+	get: return Texts.labels
+var formats: Texts.Formats:
+	get: return Texts.formats
+var _tile_modes: Array:
+	get: return [captions.auto_color, captions.single_color, captions.track_color]
+var _color_modes: Array:
+	get: return [captions.single, captions.global_color, captions.per_bar]
+var key_modes: Dictionary:
+	get:
+		return {
+			SceneSettings.KeyMode.TILE: captions.tile_color,
+			SceneSettings.KeyMode.CUSTOM: captions.key_custom,
+			SceneSettings.KeyMode.MONOCHROME: captions.key_mono,
+		}
 
 var preferences: Preferences
 var prefs: SceneSettings
@@ -51,6 +61,7 @@ var _tracks := PackedStringArray()
 var _filename := ""
 var _scene_picker: Button
 var _file_button: Button
+var _settings_button: Button
 var _play: Button
 var _time: Label
 var _end: Label
@@ -87,6 +98,13 @@ func set_scene_type(scene: SceneType) -> void:
 	_build_bar()
 
 
+func refresh_language(tracks: PackedStringArray) -> void:
+	_tracks = tracks
+	_file_message = ""
+	_build_bar()
+	_settings()
+
+
 func set_song(tracks: PackedStringArray, filename: String) -> void:
 	close_menu()
 	_tracks = tracks
@@ -101,6 +119,8 @@ func set_song(tracks: PackedStringArray, filename: String) -> void:
 func refresh_file_label() -> void:
 	var filename := player.audio_name if _scene.audio_only else _filename
 	_file_button.text = messages.choose_file if filename.is_empty() else filename
+	_file_button.clip_text = not filename.is_empty()
+	_file_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if filename else TextServer.OVERRUN_NO_TRIMMING
 	_file_button.tooltip_text = _file_tip(filename, TIPS.audio_only if _scene.audio_only else TIPS.file)
 	_file_button.custom_minimum_size.x = 120 if not filename else 240
 
@@ -121,12 +141,10 @@ func _build_bar() -> void:
 	var row := _row(_margin(_bar, 12, 10), 10)
 	_scene_picker = _scene_button(row, _scene, _toggle.bind("scene"))
 	_scene_picker.accessibility_name = TIPS.scene
-	_scene_picker.accessibility_description = _scene.title
+	_scene_picker.accessibility_description = _scene.display_title
 	_chevron(_scene_picker)
 	_file_button = _button(row, "", _toggle.bind("file"), TIPS.file, "folder")
 	_file_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_file_button.clip_text = true
-	_file_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	refresh_file_label()
 	_divider(row)
 	_button(row, "", player.seek_to.bind(0.0), TIPS.start, "start")
@@ -153,9 +171,8 @@ func _build_bar() -> void:
 	_end.custom_minimum_size.x = 52
 	_end.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_divider(row)
-	var settings := _button(row, captions.settings, _toggle.bind("settings"), TIPS.settings, "settings")
-	settings.custom_minimum_size.x = 106
-	_chevron(settings)
+	_settings_button = _button(row, "", _toggle.bind("settings"), TIPS.settings, "settings")
+	_settings_button.accessibility_name = captions.settings
 	var hide := _button(row, captions.hide_shortcut, _hide_bar, TIPS.hide, "", "Raised")
 	hide.custom_minimum_size = Vector2(38, 30)
 	hide.add_theme_font_size_override("font_size", 14)
@@ -197,7 +214,7 @@ func _scene_button(parent: Control, scene: SceneType, action: Callable, in_menu 
 	var button := SceneButton.new()
 	button.icon = scene.icon if scene.icon else preload("res://assets/icons/piano_drop.svg")
 	if in_menu:
-		button.text = scene.title
+		button.text = scene.display_title
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -390,8 +407,9 @@ func _file_row(parent: Control, title: String, filename: String, kind: String, i
 	var text := filename if filename else (messages.choose_file if kind == "midi" else messages.audio_formats)
 	var file := _button(row, text, open_requested.emit.bind(kind), _file_tip(filename, tip), icon, "Raised")
 	file.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	file.clip_text = true
-	file.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if filename:
+		file.clip_text = true
+		file.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	file.size_flags_horizontal = EXPAND
 	if kind == "audio" and filename:
 		_button(row, "", _detach, TIPS.detach, "close")
@@ -435,6 +453,10 @@ func _settings(notice := "") -> void:
 	_segment(tabs, captions.visual, _tab == 1, _set_tab.bind(1), TIPS.visual)
 	_line(list)
 	if _tab == 0:
+		var languages := _setting_row(list, captions.language)
+		for code: String in Texts.PACKS:
+			var label: String = Texts.PACKS[code].labels.language_name
+			_segment(languages, label, code == preferences.language, language_requested.emit.bind(code), TIPS.language)
 		var themes := _setting_row(list, captions.theme)
 		_segment(themes, captions.light, preferences.light, _light.bind(true), TIPS.theme, "sun")
 		_segment(themes, captions.dark, not preferences.light, _light.bind(false), TIPS.theme, "moon")
@@ -485,7 +507,7 @@ func _fit_settings() -> void:
 
 
 func _category(category: Category) -> void:
-	var header := _button(_sections, category.title, Callable(), TIPS.category, "", "Raised")
+	var header := _button(_sections, category.display_title, Callable(), TIPS.category, "", "Raised")
 	var body := _margin(_sections, 8, 0)
 	body.visible = prefs.expanded.get(category.id, category.expanded_by_default)
 	var arrow := _chevron(header, "down" if body.visible else "right")
@@ -553,6 +575,9 @@ func _add_setting(parent: Control, setting: String) -> void:
 			if _uses_lightning():
 				_integer_setting(parent, captions.bolt_period_ms, setting, SceneSettings.MIN_BOLT_PERIOD,
 					SceneSettings.MAX_BOLT_PERIOD, formats.milliseconds, TIPS.bolt_period_ms, 10)
+		"bolt_async":
+			if _uses_lightning():
+				_bolt_timing(parent)
 		"bar_count":
 			_integer_setting(parent, captions.bar_count, setting, SceneSettings.MIN_BARS, SceneSettings.MAX_BARS, formats.bar_count, TIPS.bar_count)
 		"bar_root":
@@ -667,6 +692,26 @@ func _add_setting(parent: Control, setting: String) -> void:
 			_background(parent)
 		"background_transparency":
 			_percent_setting(parent, captions.background_opacity, setting, TIPS.background_opacity)
+
+
+func _bolt_timing(parent: Control) -> void:
+	var row := _row(parent)
+	var group := ButtonGroup.new()
+	for staggered in [false, true]:
+		var radio := CheckBox.new()
+		radio.button_group = group
+		radio.text = captions.bolt_async if staggered else captions.bolt_sync
+		radio.tooltip_text = TIPS.bolt_async if staggered else TIPS.bolt_sync
+		radio.size_flags_horizontal = EXPAND
+		radio.custom_minimum_size.y = 36
+		radio.focus_mode = Control.FOCUS_NONE
+		radio.button_pressed = prefs.bolt_async == staggered
+		radio.toggled.connect(func(selected: bool):
+			if selected:
+				prefs.bolt_async = staggered
+				updated.emit()
+		)
+		row.add_child(radio)
 
 
 func _checkbox(parent: Control, title: String, setting: String, tip: String) -> void:
@@ -1092,6 +1137,10 @@ func _segment(parent: Control, text: String, selected: bool, action: Callable, t
 
 func _chevron(button: Button, icon := "down") -> TextureRect:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# The arrow is a child, so Button's own text measurement omits it.
+	# SceneButton already reserves this space in its theme.
+	if not button is SceneButton:
+		button.custom_minimum_size.x = maxf(button.custom_minimum_size.x, button.get_minimum_size().x + 24)
 	var arrow := TextureRect.new()
 	button.add_child(arrow)
 	arrow.mouse_filter = MOUSE_FILTER_IGNORE

@@ -69,6 +69,7 @@ func _run() -> void:
 	piano.bolt_spacing = 34
 	piano.bolt_variation = 0.78
 	piano.bolt_period_ms = 460
+	piano.bolt_async = true
 	piano.tile_rect_roundness = 0.27
 	piano.tile_diamond_roundness = 0.55
 	piano.mode = Settings.Mode.TRACK
@@ -113,6 +114,7 @@ func _run() -> void:
 	assert(piano.tile_shape == Settings.TileShape.DROP and piano.tile_tail == Settings.TileTail.SMOKE)
 	assert(piano.smoke_wavelength == 130 and piano.smoke_period_ms == 800)
 	assert(piano.bolt_spacing == 34 and is_equal_approx(piano.bolt_variation, 0.78) and piano.bolt_period_ms == 460)
+	assert(piano.bolt_async)
 	assert(is_equal_approx(piano.tile_rect_roundness, 0.27) and is_equal_approx(piano.tile_diamond_roundness, 0.55))
 	assert(piano.key_mode == Settings.KeyMode.CUSTOM and piano.key_custom == Color("badefa"))
 	assert(piano.impact_attack_ms == 45 and piano.impact_release_ms == 1220)
@@ -130,13 +132,18 @@ func _run() -> void:
 			{"spark_spread": -1}, {"spark_lifetime_ms": 0},
 			{"spark_color_mode": -1}, {"impact_color_mode": 2},
 			{"spark_transparency": 1.01}, {"impact_brightness": 2.01},
-			{"bolt_spacing": 81}, {"bolt_variation": 1.01}, {"bolt_period_ms": 39},
+			{"bolt_spacing": 81}, {"bolt_variation": 1.01}, {"bolt_period_ms": 39}, {"bolt_async": 1},
 			{"smoke_wavelength": 12}, {"tile_rect_roundness": -1}, {"tile_diamond_roundness": 2}]:
 		var invalid := data.duplicate(true)
 		invalid.settings.merge(change, true)
 		_write(JSON.stringify(invalid))
 		assert(not Preset.new().load_file(EDITED, app.scene_types[0], 2))
 	var edited := data.duplicate(true)
+	edited.settings.erase("bolt_async")
+	edited.version = 10
+	_write(JSON.stringify(edited))
+	var v10 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v10 and not v10.bolt_async and v10.bolt_period_ms == 460)
 	for key in Settings.IMPACT_SIZE_KEYS:
 		edited.settings.erase(key)
 	edited.settings.colors.resize(16)
@@ -189,6 +196,8 @@ func _run() -> void:
 
 	app.switch_scene(app.scene_types[1])
 	var bars: Settings = bar.prefs
+	assert(not bars.bolt_async)
+	bars.bolt_async = true
 	assert(bars.bolt_spacing == 16 and bars.bolt_variation == 0.45 and bars.bolt_period_ms == 140)
 	bars.bar_count = 123
 	bars.bar_type = Settings.BarType.CIRCULAR
@@ -229,6 +238,7 @@ func _run() -> void:
 	assert(bars.bar_type == Settings.BarType.CIRCULAR and bars.bar_inverted and bars.bar_rotation == 94)
 	assert(bars.bar_shape == Settings.BarShape.LIGHTNING and is_equal_approx(bars.bar_width, 0.84))
 	assert(bars.bolt_period_ms == 320 and bars.bolt_spacing == 22 and is_equal_approx(bars.bolt_variation, 0.65))
+	assert(bars.bolt_async)
 	assert(is_equal_approx(bars.rect_roundness, 0.1) and is_equal_approx(bars.triangle_roundness, 0.35))
 	assert(is_equal_approx(bars.diamond_roundness, 0.92))
 	assert(bars.bar_mode == Settings.BarMode.GLOBAL and is_equal_approx(bars.bar_high_transparency, 0.42))
@@ -268,6 +278,11 @@ func _check_invalid_files() -> void:
 	assert(not original.settings.has("key_mode") and not original.settings.has("tile_width") and not original.settings.has("light"))
 	var prefs: Settings = bar.prefs
 	var legacy := original.duplicate(true)
+	legacy.settings.erase("bolt_async")
+	legacy.version = 10
+	_write(JSON.stringify(legacy))
+	var v10 := Preset.new().load_file(EDITED, app.scene_types[1], 2)
+	assert(v10 and not v10.bolt_async and v10.bolt_period_ms == 320)
 	legacy.version = 2
 	legacy.settings.display_width = 0.8
 	legacy.settings.display_height = 0.6

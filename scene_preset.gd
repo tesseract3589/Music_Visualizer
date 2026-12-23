@@ -3,10 +3,12 @@ extends RefCounted
 const SceneSettings = preload("res://scene_settings.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const FORMAT := "music_visualizer.scene_preset"
-const VERSION := 10
+const VERSION := 11
 const MAX_BYTES := 1024 * 1024
 
-var messages := preload("res://resources/messages.tres")
+const Texts = preload("res://resources/localization.gd")
+var messages: Texts.Messages:
+	get: return Texts.messages
 var message := ""
 
 
@@ -22,7 +24,7 @@ func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
 		values.photo_path = ""
 	var data := {
 		"format": FORMAT, "version": VERSION,
-		"scene_id": scene.id, "scene_title": scene.title,
+		"scene_id": scene.id, "scene_title": scene.display_title,
 		"settings": values,
 	}
 	var bytes := JSON.stringify(data, "\t", true, true).to_utf8_buffer()
@@ -40,7 +42,7 @@ func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
 	var ok := file.get_error() == OK and file.get_length() == bytes.size()
 	file.close()
 	if ok:
-		message = messages.preset_saved.format({"scene": scene.title})
+		message = messages.preset_saved.format({"scene": scene.display_title})
 	return ok
 
 
@@ -64,7 +66,7 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	# Titles can change in the editor. Only the stable ID decides compatibility.
 	if data.scene_id != scene.id:
 		var source: String = data.scene_title if data.scene_title else data.scene_id
-		message = messages.preset_mismatch.format({"scene": scene.title, "source": source.left(48)})
+		message = messages.preset_mismatch.format({"scene": scene.display_title, "source": source.left(48)})
 		return null
 	message = messages.preset_settings_invalid
 	if not data.get("settings") is Dictionary:
@@ -96,6 +98,8 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	if data.version < 10 and not scene.audio_only:
 		for key in SceneSettings.IMPACT_SIZE_KEYS:
 			keys.erase(key)
+	if data.version < 11:
+		keys.erase("bolt_async")
 	if values.size() != keys.size():
 		return null
 
@@ -115,7 +119,7 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 		if candidate.display_width > 1.0 or candidate.display_height > 1.0:
 			return null
 		candidate.upgrade_display_position()
-	message = messages.preset_loaded.format({"scene": scene.title})
+	message = messages.preset_loaded.format({"scene": scene.display_title})
 	if candidate.use_photo:
 		var photo := candidate.photo_path.replace("\\", "/")
 		if not photo.is_absolute_path() or photo.begins_with("//") or photo.get_extension().to_lower() not in [
