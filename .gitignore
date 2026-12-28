@@ -4,3 +4,6 @@
 
 # Private development audio and MIDI, excluded from distribution.
 /DevSamples/
+
+# Personal VS Code settings
+/.vscode/settings.json
