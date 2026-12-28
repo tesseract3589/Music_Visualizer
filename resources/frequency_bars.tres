@@ -8,7 +8,7 @@
 [sub_resource type="Resource" id="Bars"]
 script = ExtResource("2")
 expanded_by_default = true
-settings = Array[String](["bar_type", "bar_rotation", "bar_count", "bar_root", "bar_release_ms", "bar_inverted", "show_frequencies", "show_reflection"])
+settings = Array[String](["bar_type", "cover_art", "cover_size", "bar_rotation", "bar_count", "bar_root", "bar_release_ms", "bar_inverted", "show_frequencies", "show_reflection"])
 id = "bars"
 title = "막대"
 localized_titles = Dictionary[String, String]({
@@ -67,7 +67,7 @@ script = ExtResource("1")
 icon = ExtResource("4")
 audio_only = true
 renderer = ExtResource("3")
-categories = Array[ExtResource("2")]([SubResource("Bars"), SubResource("Shape"), SubResource("Colors"), SubResource("Curve"), SubResource("Layout"), SubResource("Background")])
+categories = Array[ExtResource("2")]([SubResource("Bars"), SubResource("Background"), SubResource("Shape"), SubResource("Colors"), SubResource("Curve"), SubResource("Layout")])
 id = "frequency_bars"
 title = "주파수 막대"
 localized_titles = Dictionary[String, String]({

@@ -3,6 +3,7 @@ extends EditorPlugin
 
 class DecoderExport extends EditorExportPlugin:
 	const AudioLoader = preload("res://music/audio_loader.gd")
+	const Artwork = preload("res://artwork.gd")
 
 	func _get_name() -> String:
 		return "WindowsAudioDecoder"
@@ -11,6 +12,7 @@ class DecoderExport extends EditorExportPlugin:
 		if "windows" in features:
 			add_shared_object(AudioLoader.WINDOWS_DECODER, PackedStringArray(), "")
 			add_shared_object(AudioLoader.WINDOWS_OPUS_DECODER, PackedStringArray(), "")
+			add_shared_object(Artwork.WINDOWS_DECODER, PackedStringArray(), "")
 			add_shared_object("res://tools/windows/Opus-LICENSE.txt", PackedStringArray(), "")
 
 

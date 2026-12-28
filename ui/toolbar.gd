@@ -18,6 +18,7 @@ const Category = preload("res://resources/settings_category.gd")
 const SceneSettings = preload("res://scene_settings.gd")
 const Playback = preload("res://music/playback.gd")
 const Palette = preload("res://ui/palette.gd")
+const ImageCrop = preload("res://ui/image_crop.gd")
 const DIRECT_COLORS := ["bar_color", "bar_low_color", "bar_high_color", "spark_color", "impact_color"]
 const CURVE_COLORS := ["curve_color", "curve_low_color", "curve_high_color"]
 const PANEL_WIDTH := 390
@@ -55,6 +56,13 @@ var player: Playback
 var style := Style.new()
 var _bar: PanelContainer
 var _panel: PanelContainer
+var _shade: ColorRect
+var _crop: ImageCrop
+var _crop_title: Label
+var _crop_hint: Label
+var _cancel_crop: Button
+var _apply_crop: Button
+var _return_to_settings := false
 var _menu := ""
 var _tab := 0
 var _tracks := PackedStringArray()
@@ -89,6 +97,7 @@ func configure(session: Preferences, playback: Playback, scenes: Array[SceneType
 	player = playback
 	_scenes = scenes
 	resized.connect(_fit_settings)
+	resized.connect(_fit_crop)
 
 
 func set_scene_type(scene: SceneType) -> void:
@@ -102,7 +111,11 @@ func refresh_language(tracks: PackedStringArray) -> void:
 	_tracks = tracks
 	_file_message = ""
 	_build_bar()
-	_settings()
+	if _crop:
+		move_child(_bar, 0)
+		_refresh_crop_text()
+	else:
+		_settings()
 
 
 func set_song(tracks: PackedStringArray, filename: String) -> void:
@@ -243,6 +256,11 @@ func _toggle(key: String) -> void:
 
 func close_menu() -> void:
 	_display_updates.clear()
+	if _shade:
+		remove_child(_shade)
+		_shade.queue_free()
+		_shade = null
+		_crop = null
 	if _settings_scroll:
 		_scroll = _settings_scroll.scroll_vertical
 		_settings_scroll = null
@@ -259,7 +277,7 @@ func close_menu() -> void:
 
 
 func go_back() -> void:
-	if _menu in ["palette", "mode"]:
+	if _menu in ["palette", "mode"] or (_crop and _return_to_settings):
 		_settings()
 	else:
 		close_menu()
@@ -274,6 +292,17 @@ func _popup(key: String, width := PANEL_WIDTH) -> VBoxContainer:
 	_panel.mouse_filter = MOUSE_FILTER_STOP
 	_panel.mouse_force_pass_scroll_events = false
 	_panel.custom_minimum_size.x = width
+	if key == "crop":
+		_shade = ColorRect.new()
+		_shade.color = Color(0, 0, 0, 0.64)
+		_shade.mouse_force_pass_scroll_events = false
+		add_child(_shade)
+		move_child(_shade, _panel.get_index())
+		_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+		return _column(_margin(_panel, 20, 16), 12)
 	if key == "scene":
 		_panel.position = Vector2(20, CONTENT_TOP)
 		_panel.minimum_size_changed.connect(_panel.reset_size)
@@ -547,10 +576,18 @@ func _add_setting(parent: Control, setting: String) -> void:
 	match setting:
 		"bar_type":
 			var row := _setting_row(parent, captions.bar_type)
-			_mode_button(row, [captions.linear, captions.circular], prefs.bar_type, TIPS.bar_type,
-				[TIPS.linear, TIPS.circular], _choose_option.bind(setting))
+			_mode_button(row, [captions.linear, captions.circular, captions.linear_centered, captions.circular_centered],
+				prefs.bar_type, TIPS.bar_type, [TIPS.linear, TIPS.circular, TIPS.linear_centered, TIPS.circular_centered],
+				_choose_option.bind(setting))
+		"cover_art":
+			if prefs.bars_circular():
+				_image_row(_setting_row(parent, captions.cover_art), true)
+		"cover_size":
+			if prefs.bars_circular() and prefs.cover:
+				_percent_setting(parent, captions.cover_size, setting, TIPS.cover_size)
 		"bar_inverted":
-			_checkbox(parent, captions.bar_inverted, setting, TIPS.bar_inverted)
+			if not prefs.bars_centered():
+				_checkbox(parent, captions.bar_inverted, setting, TIPS.bar_inverted)
 		"bar_rotation":
 			_integer_setting(parent, captions.bar_rotation, setting, 0, 360, formats.degrees, TIPS.bar_rotation)
 		"bar_width":
@@ -594,7 +631,13 @@ func _add_setting(parent: Control, setting: String) -> void:
 		"show_reflection":
 			_checkbox(parent, captions.show_reflection, setting, TIPS.show_reflection)
 		"show_curve":
-			_checkbox(parent, captions.show_curve, setting, TIPS.show_curve)
+			var check := _checkbox(parent, captions.show_curve, setting, TIPS.show_curve)
+			if prefs.bars_centered():
+				var sides := _row(parent)
+				sides.visible = prefs.show_curve
+				_checkbox(sides, captions.show_inner_curve, "show_inner_curve", TIPS.show_inner_curve).size_flags_horizontal = EXPAND
+				_checkbox(sides, captions.show_outer_curve, "show_outer_curve", TIPS.show_outer_curve).size_flags_horizontal = EXPAND
+				check.toggled.connect(sides.set_visible)
 		"curve_color":
 			_curve_colors(parent)
 		"curve_samples":
@@ -690,8 +733,36 @@ func _add_setting(parent: Control, setting: String) -> void:
 				formats.milliseconds, TIPS.impact_release_ms, 10)
 		"background":
 			_background(parent)
+		"show_guides":
+			var check := _checkbox(parent, captions.show_guides, setting, TIPS.show_guides)
+			var options := _column(parent, 8)
+			options.visible = prefs.show_guides
+			_guide_settings(options)
+			check.toggled.connect(func(enabled: bool):
+				options.visible = enabled
+				if enabled:
+					_settings_scroll.ensure_control_visible.call_deferred(options)
+			)
 		"background_transparency":
 			_percent_setting(parent, captions.background_opacity, setting, TIPS.background_opacity)
+
+
+func _guide_settings(parent: Control) -> void:
+	var row := _setting_row(parent, captions.guide_color)
+	var choose := _palette.bind("guide_color")
+	var picker := _button(row, captions.auto_color, choose, TIPS.guide_color, "", "Raised") if prefs.guide_auto else _swatch(row, prefs.guide_color, choose)
+	picker.tooltip_text = TIPS.guide_color
+	picker.size_flags_horizontal = EXPAND
+	_button(row, "", _reset_guide_color, TIPS.reset_guide_color, "reset", "Raised")
+	_integer_setting(parent, captions.guide_width, "guide_width", 1, SceneSettings.MAX_GUIDE_WIDTH,
+		formats.pixels, TIPS.guide_width)
+	_percent_setting(parent, captions.guide_transparency, "guide_transparency", TIPS.guide_transparency)
+
+
+func _reset_guide_color() -> void:
+	prefs.guide_auto = true
+	_settings()
+	updated.emit()
 
 
 func _bolt_timing(parent: Control) -> void:
@@ -714,7 +785,7 @@ func _bolt_timing(parent: Control) -> void:
 		row.add_child(radio)
 
 
-func _checkbox(parent: Control, title: String, setting: String, tip: String) -> void:
+func _checkbox(parent: Control, title: String, setting: String, tip: String) -> CheckBox:
 	var check := CheckBox.new()
 	parent.add_child(check)
 	check.text = title
@@ -726,6 +797,7 @@ func _checkbox(parent: Control, title: String, setting: String, tip: String) -> 
 		prefs.set(setting, value)
 		updated.emit()
 	)
+	return check
 
 
 func _mode_button(row: Control, labels: Array, selected: int, tip: String, tips: Array, choose: Callable) -> void:
@@ -790,9 +862,102 @@ func _background(parent: Control) -> void:
 	_segment(bg, captions.color, not prefs.use_photo, _solid, TIPS.color)
 	_segment(bg, captions.photo, prefs.use_photo, _photo, TIPS.photo)
 	if prefs.use_photo:
-		_button(bg, "", open_requested.emit.bind("photo"), TIPS.photo, "folder", "Raised")
+		_image_row(_row(parent), false)
 	else:
 		_swatch(bg, prefs.background, _palette.bind("background"))
+
+
+func _image_row(row: Control, is_cover: bool) -> void:
+	var kind := "cover" if is_cover else "photo"
+	var path := prefs.cover_path if is_cover else prefs.photo_path
+	var tip := TIPS.cover_art if is_cover else TIPS.photo
+	if path.is_empty():
+		var choose := _button(row, captions.choose_image, open_requested.emit.bind(kind), tip, "photo", "Raised")
+		choose.size_flags_horizontal = EXPAND
+		return
+	var edit := _button(row, path.get_file(), crop_image.bind(kind, path),
+		_file_tip(path.get_file(), TIPS.edit_crop), "crop", "Raised")
+	edit.size_flags_horizontal = EXPAND
+	edit.clip_text = true
+	edit.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var replace := _button(row, "", open_requested.emit.bind(kind), tip, "folder", "Raised")
+	replace.accessibility_name = messages.open_cover if is_cover else messages.open_photo
+	if is_cover:
+		var remove := _button(row, "", _remove_cover, TIPS.remove_cover, "close", "Raised")
+		remove.accessibility_name = TIPS.remove_cover
+
+
+func _remove_cover() -> void:
+	prefs.clear_cover()
+	photo_changed()
+
+
+func is_cropping() -> bool:
+	return _crop != null
+
+
+func crop_image(kind: String, path: String) -> void:
+	var circular := kind == "cover"
+	if circular and (not _scene.audio_only or not prefs.bars_circular()):
+		return
+	_return_to_settings = _menu == "settings"
+	var list := _popup("crop", 0)
+	var header := _row(list, 12)
+	_crop_title = _label(header, "")
+	_crop_title.add_theme_font_size_override("font_size", 19)
+	var filename := _label(header, path.get_file(), true)
+	filename.clip_text = true
+	filename.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	filename.size_flags_horizontal = EXPAND
+	_crop = ImageCrop.new()
+	list.add_child(_crop)
+	_crop.size_flags_vertical = EXPAND
+	var row := _row(list)
+	_crop_hint = _label(row, "", true)
+	_crop_hint.size_flags_horizontal = EXPAND
+	_cancel_crop = _button(row, "", go_back, TIPS.cancel_crop, "close", "Raised")
+	_apply_crop = _button(row, "", apply_crop, TIPS.apply_crop, "check", "Inverted")
+	_apply_crop.disabled = true
+	_crop.loaded.connect(_image_loaded)
+	var previous := Rect2()
+	if ProjectSettings.globalize_path(path) == (prefs.cover_path if circular else prefs.photo_path):
+		previous = prefs.cover_crop if circular else prefs.photo_crop
+	_fit_crop()
+	_crop.start(path, circular, previous)
+	if _crop:
+		_refresh_crop_text()
+
+
+func _fit_crop() -> void:
+	if _crop:
+		_panel.size = (size - Vector2(64, 64)).min(Vector2(860, 704))
+		_panel.position = (size - _panel.size) * 0.5
+
+
+func _refresh_crop_text() -> void:
+	_crop_title.text = captions.crop_cover if _crop.circular else captions.crop_photo
+	_crop_hint.text = messages.crop_hint if _crop.source else messages.image_loading
+	_crop.accessibility_name = _crop_title.text
+	_crop.accessibility_description = _crop_hint.text
+	_cancel_crop.tooltip_text = TIPS.cancel_crop
+	_cancel_crop.accessibility_name = TIPS.cancel_crop
+	_apply_crop.tooltip_text = TIPS.apply_crop
+	_apply_crop.accessibility_name = TIPS.apply_crop
+
+
+func _image_loaded(success: bool) -> void:
+	if not success:
+		show_error(messages.cover_failed if _crop.circular else messages.photo_failed)
+		return
+	_apply_crop.disabled = false
+	_refresh_crop_text()
+
+
+func apply_crop() -> void:
+	if _crop and _crop.source and prefs.set_image(_crop.circular, _crop.path, _crop.source, _crop.selection):
+		go_back()
+		updated.emit()
 
 
 func _set_tab(index: int) -> void:
@@ -814,7 +979,7 @@ func _solid() -> void:
 
 
 func _photo() -> void:
-	if not prefs.use_photo and (prefs.photo or prefs.load_photo(prefs.photo_path)):
+	if not prefs.use_photo and (prefs.photo or prefs.load_photo(prefs.photo_path, prefs.photo_crop)):
 		prefs.use_photo = true
 		photo_changed()
 	else:
@@ -924,6 +1089,9 @@ func _palette(target: String) -> void:
 	if target in DIRECT_COLORS:
 		title = captions.get(target)
 		color = prefs.get(target)
+	elif target == "guide_color":
+		title = captions.guide_color
+		color = prefs.guide_tint()
 	elif target in CURVE_COLORS:
 		title = captions.get(target)
 		color = prefs.curve_color(target)
@@ -970,6 +1138,9 @@ func _palette(target: String) -> void:
 
 func _set_color(color: Color) -> void:
 	match _color_target:
+		"guide_color":
+			prefs.guide_color = color
+			prefs.guide_auto = false
 		"curve_color", "curve_low_color", "curve_high_color":
 			prefs.curve_overrides[_color_target] = color
 		_ when _color_target in DIRECT_COLORS:

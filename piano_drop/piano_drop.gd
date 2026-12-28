@@ -236,11 +236,13 @@ func _draw_background() -> void:
 	else:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(prefs.background, alpha))
 		_halo(self, Vector2(size.x / 2, _strike), Vector2(size.x * 1.6, _strike * 2.1), Color.WHITE, 0.065 * alpha)
-	var guide := Color.BLACK if prefs.background.get_luminance() * alpha > 0.5 and not prefs.use_photo else Color.WHITE
+	if not prefs.show_guides or prefs.guide_transparency >= 1.0:
+		return
+	var guide := Color(prefs.guide_tint(), 1.0 - prefs.guide_transparency)
 	for pitch in _keys:
 		if pitch % 12 == 0:
-			var x: float = roundf(_keys[pitch].position.x)
-			draw_line(Vector2(x, 0), Vector2(x, _strike), Color(guide, 0.055), 1.0)
+			var x: float = roundf(_keys[pitch].position.x - prefs.guide_width * 0.5)
+			draw_rect(Rect2(x, 0, prefs.guide_width, _strike), guide)
 
 
 func _tile_width(pitch: int) -> float:

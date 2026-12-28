@@ -24,8 +24,17 @@ extends Resource
 @export var background: String
 @export var color: String
 @export var photo: String
+@export var cover_art: String
+@export var cover_size: String
+@export var choose_image: String
+@export var crop_cover: String
+@export var crop_photo: String
 @export var background_color: String
 @export var background_opacity: String
+@export var show_guides: String
+@export var guide_color: String
+@export var guide_width: String
+@export var guide_transparency: String
 
 @export_group("타일과 트랙")
 @export var tile_color: String
@@ -77,6 +86,8 @@ extends Resource
 @export var bar_rotation: String
 @export var linear: String
 @export var circular: String
+@export var linear_centered: String
+@export var circular_centered: String
 @export var bar_inverted: String
 @export var bar_width: String
 @export var bar_shape: String
@@ -101,6 +112,8 @@ extends Resource
 @export var show_frequencies: String
 @export var show_reflection: String
 @export var show_curve: String
+@export var show_inner_curve: String
+@export var show_outer_curve: String
 @export var curve_samples: String
 @export var curve_release_ms: String
 

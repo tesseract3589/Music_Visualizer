@@ -50,7 +50,18 @@ extends Resource
 @export_multiline var fall_speed: String
 @export_multiline var tile_opacity: String
 @export_multiline var background_opacity: String
+@export_multiline var show_guides: String
+@export_multiline var guide_color: String
+@export_multiline var guide_width: String
+@export_multiline var guide_transparency: String
+@export_multiline var reset_guide_color: String
 @export_multiline var photo: String
+@export_multiline var cover_art: String
+@export_multiline var cover_size: String
+@export_multiline var remove_cover: String
+@export_multiline var edit_crop: String
+@export_multiline var cancel_crop: String
+@export_multiline var apply_crop: String
 @export_multiline var color: String
 @export_multiline var mode: String
 @export_multiline var auto_color: String
@@ -110,6 +121,8 @@ extends Resource
 @export_multiline var bar_rotation: String
 @export_multiline var linear: String
 @export_multiline var circular: String
+@export_multiline var linear_centered: String
+@export_multiline var circular_centered: String
 @export_multiline var bar_inverted: String
 @export_multiline var bar_width: String
 @export_multiline var bar_shape: String
@@ -141,6 +154,8 @@ extends Resource
 @export_multiline var show_frequencies: String
 @export_multiline var show_reflection: String
 @export_multiline var show_curve: String
+@export_multiline var show_inner_curve: String
+@export_multiline var show_outer_curve: String
 @export_multiline var curve_mode: String
 @export_multiline var curve_global: String
 @export_multiline var curve_per_band: String

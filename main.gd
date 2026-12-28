@@ -8,6 +8,7 @@ const AudioLoader = preload("res://music/audio_loader.gd")
 const Preferences = preload("res://preferences.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const ScenePreset = preload("res://scene_preset.gd")
+const Artwork = preload("res://artwork.gd")
 const MIDI_PATTERN := "*.mid, *.midi"
 
 @export var scene_types: Array[SceneType] = []
@@ -182,6 +183,10 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
+	if toolbar.is_cropping() and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		toolbar.apply_crop()
+		get_viewport().set_input_as_handled()
+		return
 	match event.keycode:
 		KEY_F1:
 			toolbar.close_menu()
@@ -287,8 +292,8 @@ func open_dialog(kind: String) -> void:
 	_dialog.title = messages.get("open_" + kind)
 	_dialog.clear_filters()
 	match kind:
-		"photo":
-			_dialog.add_filter("*.png, *.jpg, *.jpeg, *.webp, *.bmp", messages.image_filter)
+		"photo", "cover":
+			_dialog.add_filter("*." + ", *.".join(Artwork.EXTENSIONS), messages.image_filter)
 		"audio":
 			_dialog.add_filter("*." + ", *.".join(AudioLoader.EXTENSIONS), messages.audio_formats)
 		"midi":
@@ -353,7 +358,9 @@ func _on_save_selected(path: String) -> void:
 
 
 func _on_file_selected(path: String) -> void:
-	if load_path(_file_kind, path) and not playback.audio_only and _file_kind != "photo" and _original and playback.stream:
+	if _file_kind in ["photo", "cover"]:
+		toolbar.crop_image(_file_kind, path)
+	elif load_path(_file_kind, path) and not playback.audio_only and _original and playback.stream:
 		toolbar.show_files()
 
 
@@ -385,6 +392,9 @@ func load_path(kind: String, path: String) -> bool:
 
 
 func _files_dropped(paths: PackedStringArray) -> void:
+	if toolbar.is_cropping():
+		return
+	var photo := ""
 	for path in paths:
 		var extension := path.get_extension().to_lower()
 		match extension:
@@ -393,5 +403,8 @@ func _files_dropped(paths: PackedStringArray) -> void:
 					load_path("midi", path)
 			_ when extension in AudioLoader.EXTENSIONS:
 				load_path("audio", path)
-			"png", "jpg", "jpeg", "webp", "bmp":
-				load_path("photo", path)
+			_ when extension in Artwork.EXTENSIONS:
+				photo = path
+	if photo:
+		toolbar.show()
+		toolbar.crop_image("photo", photo)

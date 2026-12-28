@@ -50,7 +50,7 @@ func _notice(text: String) -> bool:
 
 func _run() -> void:
 	var photo := Image.create_empty(16, 12, false, Image.FORMAT_RGB8)
-	photo.fill(Color.BLUE)
+	photo.fill(Color.WHITE)
 	assert(photo.save_png(PHOTO) == OK)
 	assert(ConfigFile.new().save(CONFIG) == OK)
 	app = Main.instantiate()
@@ -76,6 +76,11 @@ func _run() -> void:
 	piano.colors[1] = Color("2a6cf3")
 	piano.set_track_color(22, Color("fc307f"))
 	piano.impact_width = 1.85
+	piano.show_guides = false
+	piano.guide_width = 7
+	piano.guide_auto = false
+	piano.guide_color = Color.CYAN
+	piano.guide_transparency = 0.35
 	piano.impact_height = 0.65
 	piano.muted[1] = true
 	piano.expanded.tracks = true
@@ -94,7 +99,7 @@ func _run() -> void:
 	piano.impact_color = Color("6fcef5")
 	piano.impact_brightness = 1.45
 	piano.key_custom = Color("badefa")
-	assert(piano.load_photo(PHOTO))
+	assert(piano.load_photo(PHOTO, Rect2(0.25, 0.25, 0.5, 0.5)))
 	bar._set_tab(1)
 	_select(true, PIANO)
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PIANO))
@@ -110,6 +115,8 @@ func _run() -> void:
 	assert(piano.fall_speed == 2.5 and piano.tile_color(1) == Color("2a6cf3"))
 	assert(piano.tile_color(22) == Color("fc307f"))
 	assert(is_equal_approx(piano.impact_width, 1.85) and is_equal_approx(piano.impact_height, 0.65))
+	assert(not piano.show_guides)
+	assert(piano.guide_width == 7 and piano.guide_tint() == Color.CYAN and is_equal_approx(piano.guide_transparency, 0.35))
 	assert(is_equal_approx(piano.tile_width, 0.37))
 	assert(piano.tile_shape == Settings.TileShape.DROP and piano.tile_tail == Settings.TileTail.SMOKE)
 	assert(piano.smoke_wavelength == 130 and piano.smoke_period_ms == 800)
@@ -124,10 +131,19 @@ func _run() -> void:
 	assert(piano.impact_color_mode == Settings.EffectColorMode.CUSTOM and piano.impact_color == Color("6fcef5"))
 	assert(is_equal_approx(piano.spark_transparency, 0.37) and is_equal_approx(piano.impact_brightness, 1.45))
 	assert(piano.use_photo and piano.photo and piano.muted == {1: true} and piano.expanded.tracks)
+	assert(piano.photo.get_size() == Vector2(8, 6) and piano.photo_crop == Rect2(0.25, 0.25, 0.5, 0.5))
+	piano.guide_auto = true
+	assert(piano.guide_tint() == Color.BLACK)
+	piano.background_transparency = 0.8
+	assert(piano.guide_tint() == Color.WHITE)
+	piano.guide_auto = false
+	assert(piano.guide_tint() == Color.CYAN)
+	piano.background_transparency = 0.0
 	assert(Preset.new().load_file(PIANO, app.scene_types[0], 1).muted.is_empty())
 	for change in [{"tile_width": 1.01}, {"tile_shape": 3}, {"tile_tail": -1}, {"smoke_period_ms": 0},
 			{"impact_attack_ms": -1}, {"impact_release_ms": 3001},
 			{"impact_width": -0.01}, {"impact_height": 2.01},
+			{"guide_width": 0}, {"guide_width": 11}, {"guide_transparency": 1.01},
 			{"spark_count": -1}, {"spark_size": 0}, {"spark_height": 481},
 			{"spark_spread": -1}, {"spark_lifetime_ms": 0},
 			{"spark_color_mode": -1}, {"impact_color_mode": 2},
@@ -139,6 +155,18 @@ func _run() -> void:
 		_write(JSON.stringify(invalid))
 		assert(not Preset.new().load_file(EDITED, app.scene_types[0], 2))
 	var edited := data.duplicate(true)
+	edited.settings.erase("photo_crop")
+	for key in Settings.GUIDE_KEYS:
+		edited.settings.erase(key)
+	edited.version = 12
+	_write(JSON.stringify(edited))
+	var v12 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v12 and not v12.show_guides and v12.guide_auto and v12.guide_width == 1 and v12.guide_transparency == 0.94)
+	edited.settings.erase("show_guides")
+	edited.version = 11
+	_write(JSON.stringify(edited))
+	var v11 := Preset.new().load_file(EDITED, app.scene_types[0], 2)
+	assert(v11 and v11.show_guides)
 	edited.settings.erase("bolt_async")
 	edited.version = 10
 	_write(JSON.stringify(edited))
@@ -224,6 +252,9 @@ func _run() -> void:
 	bars.display_x = 0.63
 	bars.display_width = 3.0
 	bars.display_height = 1.95
+	var crop := Rect2(0.25, 0.125, 0.5, 0.75)
+	assert(bars.load_cover(PHOTO, crop))
+	bars.cover_size = 0.73
 	bars.expanded.curve = true
 	bar._set_tab(1)
 	_select(true, BARS)
@@ -248,6 +279,8 @@ func _run() -> void:
 	assert(bars.bar_peak_height == 0.0 and bars.bar_root == 0 and is_equal_approx(bars.curve_peak_height, 0.61))
 	assert(is_equal_approx(bars.display_x, 0.63) and bars.expanded.curve)
 	assert(bars.display_width == 3.0 and is_equal_approx(bars.display_height, 1.95))
+	assert(bars.cover and bars.cover_crop == crop and bars.cover.get_width() == 8)
+	assert(is_equal_approx(bars.cover_size, 0.73))
 	assert(app.roll.song == song and bar._panel.get_global_rect().end.y <= bar.size.y)
 	_check_invalid_files()
 	app.switch_scene(app.scene_types[0])
@@ -277,7 +310,44 @@ func _check_invalid_files() -> void:
 	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BARS))
 	assert(not original.settings.has("key_mode") and not original.settings.has("tile_width") and not original.settings.has("light"))
 	var prefs: Settings = bar.prefs
+	var missing := original.duplicate(true)
+	missing.settings.cover_path = ProjectSettings.globalize_path("res://.godot/missing_cover.png")
+	_write(JSON.stringify(missing))
+	var preset := Preset.new()
+	var partial := preset.load_file(EDITED, app.scene_types[1], 2)
+	assert(partial and not partial.cover and partial.bar_count == 123 and preset.message == MSG.preset_cover_missing)
+	var centered := preset.load_file(BARS, app.scene_types[1], 2)
+	for layout in [Settings.BarType.LINEAR_CENTERED, Settings.BarType.CIRCULAR_CENTERED]:
+		centered.bar_type = layout
+		centered.show_inner_curve = centered.bars_circular()
+		centered.show_outer_curve = not centered.show_inner_curve
+		assert(preset.save_file(EDITED, app.scene_types[1], centered))
+		var loaded := preset.load_file(EDITED, app.scene_types[1], 2)
+		assert(loaded and loaded.bar_type == layout and loaded.bar_inverted)
+		assert(loaded.show_inner_curve == centered.show_inner_curve and loaded.show_outer_curve == centered.show_outer_curve)
+		assert(loaded.cover and loaded.cover_crop == prefs.cover_crop and is_equal_approx(loaded.cover_size, 0.73))
 	var legacy := original.duplicate(true)
+	legacy.version = 15
+	legacy.settings.erase("show_inner_curve")
+	legacy.settings.erase("show_outer_curve")
+	_write(JSON.stringify(legacy))
+	var v15 := preset.load_file(EDITED, app.scene_types[1], 2)
+	assert(v15 and v15.bar_type == Settings.BarType.CIRCULAR and v15.show_inner_curve and v15.show_outer_curve)
+	legacy.settings.bar_type = Settings.BarType.LINEAR_CENTERED
+	_write(JSON.stringify(legacy))
+	assert(not preset.load_file(EDITED, app.scene_types[1], 2))
+	legacy.settings.bar_type = Settings.BarType.CIRCULAR
+	legacy.settings.erase("cover_size")
+	legacy.version = 14
+	_write(JSON.stringify(legacy))
+	var v14 := preset.load_file(EDITED, app.scene_types[1], 2)
+	assert(v14 and v14.cover and v14.cover_size == 0.95 and v14.cover_crop == prefs.cover_crop)
+	for key in ["cover_path", "cover_crop", "photo_crop"]:
+		legacy.settings.erase(key)
+	legacy.version = 13
+	_write(JSON.stringify(legacy))
+	var v13 := Preset.new().load_file(EDITED, app.scene_types[1], 2)
+	assert(v13 and not v13.cover and v13.photo_crop == Rect2(0, 0, 1, 1))
 	legacy.settings.erase("bolt_async")
 	legacy.version = 10
 	_write(JSON.stringify(legacy))
@@ -312,9 +382,12 @@ func _check_invalid_files() -> void:
 	_select(false, EDITED)
 	assert(prefs.bar_count == 75, "Matching titles or audio modes must not bypass the ID check")
 	for change in [{"bar_count": 201}, {"curve_mode": 4}, {"curve_samples": 2.4},
-			{"bar_width": 1.1}, {"bar_shape": 5}, {"bolt_spacing": 0}, {"bar_rotation": -30}, {"bar_type": 2},
+			{"cover_size": -0.01}, {"cover_size": 1.01},
+			{"cover_crop": [0, 0, 0.7, 1.1]}, {"photo_crop": [0.8, 0, 0.5, 0.5]}, {"cover_crop": [0, 1, 0, 0]},
+			{"bar_width": 1.1}, {"bar_shape": 5}, {"bolt_spacing": 0}, {"bar_rotation": -30}, {"bar_type": 4},
 			{"bar_low_color": [1, 2, 3]}, {"curve_overrides": {"unknown": [1, 0, 0, 1]}},
-			{"show_curve": "true"}, {"expanded": {"bars": 0}}, {"display_width": -1}, {"display_height": 3.01}, {}]:
+			{"show_curve": "true"}, {"show_inner_curve": 1}, {"show_outer_curve": "false"},
+			{"expanded": {"bars": 0}}, {"display_width": -1}, {"display_height": 3.01}, {}]:
 		invalid = original.duplicate(true)
 		if change.is_empty():
 			invalid.settings.erase("curve_release_ms")

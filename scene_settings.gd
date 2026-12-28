@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Artwork = preload("res://artwork.gd")
+
 enum Mode { AUTO, SINGLE, TRACK }
 enum EffectColorMode { TILE, CUSTOM }
 # Values 1 and 2 are reserved for the former darker and lighter presets.
@@ -13,7 +15,7 @@ const MAX_SMOKE_WAVELENGTH := 260
 const MIN_SMOKE_PERIOD := 200
 const MAX_SMOKE_PERIOD := 5000
 enum BarMode { SINGLE, GLOBAL, PER_BAR }
-enum BarType { LINEAR, CIRCULAR }
+enum BarType { LINEAR, CIRCULAR, LINEAR_CENTERED, CIRCULAR_CENTERED }
 enum BarShape { RECTANGLE, TRIANGLE, DIAMOND, LIGHTNING }
 const ROUNDNESS_KEYS := ["rect_roundness", "triangle_roundness", "diamond_roundness"]
 const MIN_FALL_SPEED := 0.5
@@ -42,10 +44,12 @@ const MAX_DISPLAY := 3.0
 # Leave a strip to grab when the rest of the display is outside the viewport.
 const MIN_VISIBLE := MIN_DISPLAY * 0.5
 const BOLT_KEYS := ["bolt_spacing", "bolt_variation", "bolt_period_ms", "bolt_async"]
-const COMMON_KEYS := ["background", "background_transparency", "photo_path", "use_photo", "expanded"] + BOLT_KEYS
+const COMMON_KEYS := ["background", "background_transparency", "photo_path", "photo_crop", "use_photo", "expanded"] + BOLT_KEYS
 const TILE_SHAPE_KEYS := ["tile_shape", "tile_tail", "smoke_wavelength", "smoke_period_ms"] + TILE_ROUNDNESS_KEYS
 const IMPACT_KEYS := ["impact_attack_ms", "impact_release_ms"]
 const IMPACT_SIZE_KEYS := ["impact_width", "impact_height"]
+const GUIDE_KEYS := ["guide_auto", "guide_color", "guide_width", "guide_transparency"]
+const MAX_GUIDE_WIDTH := 10
 const SPARK_KEYS := ["spark_count", "spark_size", "spark_height", "spark_spread", "spark_lifetime_ms"]
 const EFFECT_COLOR_KEYS := [
 	"spark_color_mode", "spark_color", "spark_transparency",
@@ -53,13 +57,14 @@ const EFFECT_COLOR_KEYS := [
 ]
 const MIDI_KEYS := [
 	"mode", "single", "colors", "fall_speed", "tile_width", "tile_transparency", "key_mode", "key_brightness",
-	"key_custom", "monochrome_strength", "key_depth", "show_octaves", "muted",
-] + TILE_SHAPE_KEYS + IMPACT_KEYS + SPARK_KEYS + EFFECT_COLOR_KEYS + IMPACT_SIZE_KEYS
+	"key_custom", "monochrome_strength", "key_depth", "show_octaves", "show_guides", "muted",
+] + TILE_SHAPE_KEYS + IMPACT_KEYS + SPARK_KEYS + EFFECT_COLOR_KEYS + IMPACT_SIZE_KEYS + GUIDE_KEYS
 const SHAPE_KEYS := ["bar_type", "bar_rotation", "bar_inverted", "bar_width", "bar_shape"] + ROUNDNESS_KEYS
 const AUDIO_KEYS := SHAPE_KEYS + [
+	"cover_path", "cover_crop", "cover_size",
 	"bar_count", "bar_root", "bar_mode", "bar_color", "bar_transparency", "show_frequencies", "show_reflection",
 	"bar_low_color", "bar_low_transparency", "bar_high_color", "bar_high_transparency",
-	"show_curve", "curve_samples", "curve_mode", "curve_overrides",
+	"show_curve", "show_inner_curve", "show_outer_curve", "curve_samples", "curve_mode", "curve_overrides",
 	"bar_peak_height", "curve_peak_height", "bar_release_ms", "curve_release_ms",
 	"display_x", "display_y", "display_width", "display_height",
 ]
@@ -103,6 +108,15 @@ var monochrome_strength := 0.18:
 		monochrome_strength = clampf(value, 0.0, 1.0)
 var key_depth := true
 var show_octaves := true
+var show_guides := true
+var guide_auto := true
+var guide_color := Color.WHITE
+var guide_width := 1:
+	set(value):
+		guide_width = clampi(value, 1, MAX_GUIDE_WIDTH)
+var guide_transparency := 0.94:
+	set(value):
+		guide_transparency = clampf(value, 0.0, 1.0)
 var spark_color_mode := EffectColorMode.TILE
 var spark_color := Color.WHITE
 var spark_transparency := 0.0:
@@ -193,6 +207,8 @@ var bar_high_transparency := 0.0
 var show_frequencies := true
 var show_reflection := true
 var show_curve := false
+var show_inner_curve := true
+var show_outer_curve := true
 var curve_mode := BarMode.SINGLE
 var curve_peak_height := 1.0:
 	set(value):
@@ -217,8 +233,16 @@ var display_height := 0.68:
 var background := Color("151619")
 var background_transparency := 0.0
 var photo_path := ""
+var photo_crop := Artwork.FULL
+var cover_path := ""
+var cover_crop := Artwork.FULL
+var cover_size := 0.95:
+	set(value):
+		cover_size = clampf(value, 0.0, 1.0)
+var cover: ImageTexture
 var use_photo := false
 var photo: ImageTexture
+var photo_luminance := 0.0
 var muted := {}
 var expanded := {}
 
@@ -226,6 +250,14 @@ var expanded := {}
 func _init() -> void:
 	for color in PALETTE:
 		colors.append(Color(color))
+
+
+func bars_circular() -> bool:
+	return bar_type == BarType.CIRCULAR or bar_type == BarType.CIRCULAR_CENTERED
+
+
+func bars_centered() -> bool:
+	return bar_type == BarType.LINEAR_CENTERED or bar_type == BarType.CIRCULAR_CENTERED
 
 
 func curve_color(key: String) -> Color:
@@ -292,13 +324,45 @@ func key_color(black: bool, track := -1) -> Color:
 	return base.lerp(pressed, 1.0 - tile_transparency)
 
 
-func load_photo(path: String) -> bool:
-	if path.is_empty() or not FileAccess.file_exists(path):
+func guide_tint() -> Color:
+	if not guide_auto:
+		return guide_color
+	var light := photo_luminance if use_photo and photo else background.get_luminance()
+	return Color.BLACK if light * (1.0 - background_transparency) > 0.5 else Color.WHITE
+
+
+func load_photo(path: String, crop := Artwork.FULL) -> bool:
+	return set_image(false, path, Artwork.read(path), crop)
+
+
+func load_cover(path: String, crop := Artwork.FULL) -> bool:
+	return set_image(true, path, Artwork.read(path), crop)
+
+
+func clear_cover() -> void:
+	cover = null
+	cover_path = ""
+	cover_crop = Artwork.FULL
+
+
+func set_image(is_cover: bool, path: String, source: Image, crop: Rect2) -> bool:
+	if not source or not Artwork.valid(crop):
 		return false
-	var image := Image.load_from_file(path)
-	if not image or image.is_empty():
-		return false
+	var image := Artwork.region(source, crop, is_cover)
+	if is_cover:
+		cover = ImageTexture.create_from_image(image)
+		cover_path = ProjectSettings.globalize_path(path)
+		cover_crop = crop
+		return true
 	photo = ImageTexture.create_from_image(image)
+	photo_crop = crop
+	# Estimate the background once on import without a GPU readback during playback.
+	photo_luminance = 0.0
+	for y in 8:
+		for x in 8:
+			var sample := image.get_pixel(floori((x + 0.5) * image.get_width() / 8.0),
+				floori((y + 0.5) * image.get_height() / 8.0))
+			photo_luminance += sample.get_luminance() * sample.a / 64.0
 	photo_path = ProjectSettings.globalize_path(path)
 	use_photo = true
 	return true
@@ -315,8 +379,10 @@ func load_from(config: ConfigFile, section: String) -> void:
 	if not config.has_section_key(section, "display_pan") and (
 			config.has_section_key(section, "display_x") or config.has_section_key(section, "display_y")):
 		upgrade_display_position()
-	if use_photo and not load_photo(photo_path):
+	if use_photo and not load_photo(photo_path, photo_crop):
 		use_photo = false
+	if cover_path and not load_cover(cover_path, cover_crop):
+		clear_cover()
 
 
 func upgrade_display_position() -> void:
@@ -344,6 +410,8 @@ func load_values(config: ConfigFile, section: String) -> void:
 	for key in SAVED_KEYS:
 		var value = config.get_value(section, key, get(key))
 		if typeof(value) != typeof(get(key)):
+			continue
+		if key in ["photo_crop", "cover_crop"] and not Artwork.valid(value):
 			continue
 		if key == "mode" and not value in Mode.values():
 			continue

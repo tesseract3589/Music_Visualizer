@@ -59,6 +59,29 @@ func _run() -> void:
 	radius = roundi(roll._tile_width(PITCH) * 0.5)
 	prefs.tile_rect_roundness = 0.0
 	var image := await _frame()
+	var guide := Rect2i(roundi(roll._keys[36].position.x) - 2, 10, 5, 40)
+	prefs.show_guides = false
+	var clean := await _frame()
+	assert(image.get_region(guide).get_data() != clean.get_region(guide).get_data())
+	prefs.show_guides = true
+	assert((await _frame()).get_data() == image.get_data())
+	prefs.guide_auto = false
+	prefs.guide_color = Color.RED
+	prefs.guide_width = 5
+	prefs.guide_transparency = 0.5
+	var colored := await _frame()
+	var painted := 0
+	for dx in range(-5, 6):
+		var pixel := colored.get_pixel(guide.position.x + 2 + dx, 20)
+		if pixel.r > 0.01:
+			painted += 1
+			assert(absf(pixel.r - 0.5) < 0.02 and pixel.g < 0.01, str(pixel))
+	assert(painted == 5, str(painted))
+	prefs.guide_transparency = 1.0
+	assert((await _frame()).get_data() == clean.get_data())
+	prefs.guide_auto = true
+	prefs.guide_width = 1
+	prefs.guide_transparency = 0.94
 	assert(_sample(image, radius - 2, 2).r > 0.75)
 	prefs.tile_rect_roundness = 1.0
 	image = await _frame()

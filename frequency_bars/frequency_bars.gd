@@ -10,6 +10,7 @@ const BarField = preload("res://frequency_bars/bar_field.gd")
 const DisplayLayout = preload("res://frequency_bars/display_layout.gd")
 const FONT = preload("res://assets/font/GhostyRoundGhost-Regular.ttf")
 const TICKS := [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
+const CIRCULAR_GLOW_SCALE := 1.4
 
 const Texts = preload("res://resources/localization.gd")
 var messages: Texts.Messages:
@@ -32,14 +33,25 @@ var _measured_at := -1.0
 var _releasing := false
 var _settled := true
 var field := BarField.new()
+var _cover := TextureRect.new()
 var _overlay := Node2D.new()
 var _overlay_key := []
 var _bolt_cycles := 0.0
 var _glow := GradientTexture2D.new()
+var _ring_glow: GradientTexture2D
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_cover.mouse_filter = MOUSE_FILTER_IGNORE
+	_cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cover.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var mask := ShaderMaterial.new()
+	mask.shader = preload("res://ui/image_crop.gdshader")
+	_cover.material = mask
+	# The parent draws the diffuse glow. Only the spectrum and its reflection
+	# should be composited over the artwork.
+	add_child(_cover)
 	add_child(field)
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
@@ -55,6 +67,12 @@ func _ready() -> void:
 	_glow.gradient = Gradient.new()
 	_glow.gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	_glow.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.38), Color(1, 1, 1, 0)])
+	# Keep the entire inner disc free of glow even for translucent artwork.
+	_ring_glow = _glow.duplicate(true)
+	var inner := BarField.RADIUS_RATIO / CIRCULAR_GLOW_SCALE
+	_ring_glow.gradient.set_color(0, Color.TRANSPARENT)
+	_ring_glow.gradient.add_point(inner + 0.01, Color(1, 1, 1, 0))
+	_ring_glow.gradient.add_point(inner + 0.08, _glow.gradient.sample(inner + 0.08))
 
 
 func set_song(value: Song) -> void:
@@ -180,11 +198,21 @@ func _draw() -> void:
 			field.set_curve(prefs, heights, volume if preview else curve_overall)
 		field.upload()
 	# Retain the text and scale draw commands between layout changes.
-	var key := [area, preview, prefs.show_frequencies, prefs.bar_type, prefs.bar_inverted, prefs.use_photo,
+	var key := [area, preview, prefs.show_frequencies, prefs.bar_type, prefs.bar_inverted, prefs.use_photo, prefs.cover, field.cover_radius,
 		prefs.background, prefs.background_transparency, prefs.bar_root, prefs.bar_rotation, prefs.bar_count]
 	if key != _overlay_key:
 		_overlay_key = key
+		_place_cover()
 		_overlay.queue_redraw()
+
+
+func _place_cover() -> void:
+	_cover.texture = prefs.cover if field.cover_radius > 0 else null
+	_cover.visible = _cover.texture != null
+	if not _cover.visible:
+		return
+	_cover.size = Vector2.ONE * (field.cover_radius * 2.0)
+	_cover.position = field.origin - _cover.size * 0.5
 
 
 func _notification(what: int) -> void:
@@ -194,11 +222,11 @@ func _notification(what: int) -> void:
 
 func _draw_overlay() -> void:
 	var ink := Color.WHITE
-	if not prefs.use_photo and prefs.background.get_luminance() * (1.0 - prefs.background_transparency) > 0.5:
+	if not _cover.visible and not prefs.use_photo and prefs.background.get_luminance() * (1.0 - prefs.background_transparency) > 0.5:
 		ink = Color.BLACK
 	if prefs.show_frequencies:
 		_draw_scale(ink)
-	if not _stream and layout.visible:
+	if not _stream and layout.visible and not _cover.visible:
 		_draw_hint(layout.bounds(), ink)
 
 
@@ -208,16 +236,19 @@ func _draw_hint(area: Rect2, ink: Color) -> void:
 	var text := messages.drop_audio
 	var width := minf(minf(area.size.x, size.x), 420.0)
 	var inner_radius := 0.0
-	var anchor := field.point(0.5, field.available * 0.82)
+	var anchor := field.point(0.5, field.available * (0.41 if field.centered else 0.82))
 	var font_size := 17
 	if field.circular:
 		if field.radius < 90:
 			return
 		font_size = 14
-		if prefs.bar_inverted:
+		var clearance := field.radius - _scale_inset() - (68.0 if prefs.show_frequencies else 20.0)
+		if field.direction < 0:
 			anchor = field.origin - Vector2.DOWN * (field.radius + 76)
+		elif field.centered and clearance < 48:
+			anchor = field.origin + Vector2.UP * (field.radius + field.available * 0.5 + 24)
 		else:
-			inner_radius = field.radius - (68.0 if prefs.show_frequencies else 20.0)
+			inner_radius = clearance
 			width = minf(width, 2.0 * inner_radius)
 			if width < 96:
 				return
@@ -260,30 +291,46 @@ func _draw_background(volume: float) -> void:
 		var center := field.point(0.5, 0.0)
 		if field.circular:
 			center = field.origin
-			glow_size = field.size * 1.4
+			glow_size = field.size * CIRCULAR_GLOW_SCALE
 		var tint := prefs.bar_tint(volume, volume)
 		tint.a *= 0.12 * alpha * volume
 		draw_set_transform(center, 0.0 if field.circular else field.rotation)
-		draw_texture_rect(_glow, Rect2(-glow_size / 2, glow_size), false, tint)
+		var glow := _ring_glow if field.cover_radius > 0 else _glow
+		draw_texture_rect(glow, Rect2(-glow_size / 2, glow_size), false, tint)
 		draw_set_transform(Vector2.ZERO)
 
 
+func _scale_inset() -> float:
+	if not field.centered:
+		return 0.0
+	# Place the linear scale below the lower tips. On a ring, keep the ticks
+	# midway through the inward reach so the labels still fit around the art.
+	return field.available * (0.25 if field.circular else 0.5)
+
+
 func _draw_scale(ink: Color) -> void:
+	# Negative distances follow the opposite side of the bar axis, including after a flip.
+	var offset := _scale_inset()
+	var baseline := -offset - BarField.SCALE_GAP
 	if field.circular:
-		var scale_radius := field.radius - field.direction * BarField.SCALE_GAP
+		var scale_radius := field.radius + field.direction * baseline
+		if _cover.visible:
+			_overlay.draw_arc(field.origin, scale_radius, 0, TAU, 192, Color(0, 0, 0, 0.28), 2.0, true)
 		_overlay.draw_arc(field.origin, scale_radius, 0, TAU, 192, Color(ink, 0.25), 1.0, true)
 	else:
-		_overlay.draw_line(field.point(0, -6), field.point(1, -6), Color(ink, 0.2), 1.0, true)
+		_overlay.draw_line(field.point(0, baseline), field.point(1, baseline), Color(ink, 0.2), 1.0, true)
 	var occupied: Array[Rect2] = []
 	var viewport_rect := Rect2(Vector2.ZERO, size).grow(1.0)
 	for hz: int in TICKS:
 		if field.circular and hz == TICKS.back():
 			break # Both ends share a tick.
 		var fraction := Spectrum.fraction_at(hz)
-		var point := field.point(fraction, -6)
-		var tick := field.point(fraction, -11)
+		var point := field.point(fraction, baseline)
+		var tick := field.point(fraction, baseline - 5)
+		if _cover.visible:
+			_overlay.draw_line(point, tick, Color(0, 0, 0, 0.45), 2.0, true)
 		_overlay.draw_line(point, tick, Color(ink, 0.5), 1.0, true)
-		if not viewport_rect.has_point(point) or (field.circular and field.radius < 48):
+		if not viewport_rect.has_point(point) or (field.circular and field.radius - offset < 48):
 			continue
 		var normal := (tick - point).normalized()
 		var label := _frequency_text(hz)
@@ -297,7 +344,7 @@ func _draw_scale(ink: Color) -> void:
 		if second:
 			extent.x = maxf(extent.x, FONT.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
 			extent.y *= 2.0
-		var margin := 15 + normal.abs().dot(extent) * 0.5
+		var margin := offset + 15 + normal.abs().dot(extent) * 0.5
 		var rect := Rect2(field.point(fraction, -margin) - extent * 0.5, extent)
 		rect.position = rect.position.clamp(Vector2.ONE * 2, size - extent - Vector2.ONE * 2)
 		var overlaps := false
@@ -320,6 +367,7 @@ func _frequency_text(hz: int) -> String:
 
 
 func _frequency_label(label: String, origin: Vector2, ink: Color) -> void:
-	if prefs.use_photo:
-		_overlay.draw_string_outline(FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.65))
-	_overlay.draw_string(FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(ink, 0.72))
+	if prefs.use_photo or _cover.visible or (field.circular and field.centered):
+		var outline := Color.WHITE if ink == Color.BLACK else Color.BLACK
+		_overlay.draw_string_outline(FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(outline, 0.65))
+	_overlay.draw_string(FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(ink, 0.92 if _cover.visible else 0.72))

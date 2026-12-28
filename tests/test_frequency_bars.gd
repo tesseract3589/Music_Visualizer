@@ -284,15 +284,32 @@ func _check_shapes() -> void:
 	field.configure(area, prefs)
 	assert(field.point(0, 0).is_equal_approx(center + Vector2.LEFT * field.radius))
 	assert(field.point(0.5, 20).distance_to(center) < field.radius)
-	prefs.bar_type = Settings.BarType.LINEAR
+	var radius := field.radius
+	var peak := field.available
+	prefs.bar_type = Settings.BarType.CIRCULAR_CENTERED
+	field.configure(area, prefs)
+	assert(field.circular and field.centered and field.direction == 1)
+	assert(field.radius == radius and field.available == peak and field.curve.mesh.get_surface_count() == 2)
+	assert(field.point(0, 0).is_equal_approx(center + Vector2.LEFT * radius))
+	assert(field.point(0, peak * 0.5).distance_to(center) > radius)
 	for angle in [0, 25, 90, 170, 180, 270, 360]:
+		prefs.bar_type = Settings.BarType.LINEAR
 		prefs.bar_rotation = angle
 		field.configure(area, prefs)
+		assert(field.direction == -1 and field.curve.mesh.get_surface_count() == 1)
+		peak = field.available
 		var axis := field.point(1, 0) - field.point(0, 0)
 		assert(axis.normalized().is_equal_approx(Vector2.RIGHT.rotated(deg_to_rad(angle))))
 		for end in [0, 1]:
 			assert(area.grow(0.01).has_point(field.point(end, field.available)))
 			assert(area.grow(0.01).has_point(field.point(end, 0)))
+		prefs.bar_type = Settings.BarType.LINEAR_CENTERED
+		field.configure(area, prefs)
+		assert(field.point(0.5, 0).is_equal_approx(center) and field.available == peak)
+		assert(field.direction == 1 and field.curve.mesh.get_surface_count() == 2)
+		for end in [0, 1]:
+			assert(area.grow(0.01).has_point(field.point(end, peak * 0.5)))
+			assert(area.grow(0.01).has_point(field.point(end, -peak * 0.5)))
 	prefs.bar_width = 0
 	field.configure(area, prefs)
 	assert(not field.bars.visible and field.curve.visible)
@@ -309,6 +326,27 @@ func _check_shape_controls() -> void:
 	rotation.value = 225
 	_button(bar.captions.bar_inverted).button_pressed = true
 	assert(prefs.bar_type == Settings.BarType.CIRCULAR and prefs.bar_inverted and prefs.bar_rotation == 225)
+	_choose_mode(bar.TIPS.bar_type, bar.captions.linear_centered)
+	assert(prefs.bar_type == Settings.BarType.LINEAR_CENTERED and not _has_tip(bar.TIPS.bar_inverted))
+	assert(not _has_tip(bar.TIPS.cover_art))
+	_category_button("curve").pressed.emit()
+	var master := _button(bar.captions.show_curve)
+	var inner := _button(bar.captions.show_inner_curve)
+	var outer := _button(bar.captions.show_outer_curve)
+	assert(not master.button_pressed and not inner.is_visible_in_tree() and not outer.is_visible_in_tree())
+	master.button_pressed = true
+	assert(inner.is_visible_in_tree() and outer.is_visible_in_tree() and inner.button_pressed and outer.button_pressed)
+	inner.button_pressed = false
+	assert(not prefs.show_inner_curve and prefs.show_outer_curve)
+	_choose_mode(bar.TIPS.bar_type, bar.captions.circular_centered)
+	assert(prefs.bar_type == Settings.BarType.CIRCULAR_CENTERED and not _has_tip(bar.TIPS.bar_inverted))
+	assert(_has_tip(bar.TIPS.cover_art))
+	assert(not _button(bar.captions.show_inner_curve).button_pressed)
+	_button(bar.captions.show_outer_curve).button_pressed = false
+	assert(not prefs.show_inner_curve and not prefs.show_outer_curve)
+	_choose_mode(bar.TIPS.bar_type, bar.captions.circular)
+	assert(not _has_tip(bar.TIPS.show_inner_curve) and not _has_tip(bar.TIPS.show_outer_curve))
+	assert(_button(bar.captions.bar_inverted).button_pressed and prefs.bar_rotation == 225)
 	var width: HSlider = _control(bar.TIPS.bar_width)
 	assert(width.min_value == 0 and width.max_value == 100)
 	width.value = 0
@@ -341,6 +379,7 @@ func _check_shape_controls() -> void:
 	assert(_control(bar.TIPS.bar_roundness).value == 30)
 	assert(prefs.triangle_roundness == 0.85 and prefs.diamond_roundness == 1.0)
 	bar._reset_scene_settings()
+	assert(prefs.show_inner_curve and prefs.show_outer_curve)
 	assert(prefs.bar_rotation == 0 and prefs.bar_width == 0.78 and prefs.rect_roundness == 0.68)
 	bar.close_menu()
 

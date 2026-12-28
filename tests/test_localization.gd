@@ -73,6 +73,12 @@ func _select(code: String) -> void:
 	var scene_tab := _button(bar._panel, Texts.labels.visual)
 	assert(scene_tab.tooltip_text == Texts.tooltips.visual)
 	scene_tab.pressed.emit()
+	if not bar._scene.audio_only:
+		var guides := _button(bar._sections, Texts.labels.show_guides)
+		assert(guides.tooltip_text == Texts.tooltips.show_guides and not guides.button_pressed)
+		guides.button_pressed = true
+		assert(_button(bar._sections, Texts.labels.auto_color).tooltip_text == Texts.tooltips.guide_color)
+		guides.button_pressed = false
 	for section in bar._scene.categories:
 		var title: String = section.title if code == Texts.DEFAULT else section.localized_titles[code]
 		assert(_button(bar._sections, title))
@@ -92,6 +98,56 @@ func _check_bolt_timing() -> void:
 	assert(separate.button_pressed and not together.button_pressed and bar.prefs.bolt_async)
 
 
+func _check_image_text() -> void:
+	var path := "res://.godot/localized_cover.png"
+	var image := Image.create_empty(80, 60, false, Image.FORMAT_RGB8)
+	assert(image.save_png(path) == OK)
+	bar._choose_option(Settings.BarType.CIRCULAR, "bar_type")
+	assert(_button(bar._sections, Texts.labels.choose_image).tooltip_text == Texts.tooltips.cover_art)
+	bar.crop_image("cover", path)
+	while bar._crop and not bar._crop.source:
+		await process_frame
+	var area: Rect2 = bar._crop.selection
+	for code in ["ko", "en"]:
+		app._change_language(code)
+		assert(bar._crop_title.text == Texts.labels.crop_cover)
+		assert(bar._crop_hint.text == Texts.messages.crop_hint)
+		assert(bar._apply_crop.tooltip_text == Texts.tooltips.apply_crop)
+		assert(bar._cancel_crop.accessibility_name == Texts.tooltips.cancel_crop)
+		assert(bar._crop.selection == area)
+	bar.go_back()
+	assert(not bar.prefs.cover)
+	bar.crop_image("photo", path)
+	assert(bar._crop_title.text == Texts.labels.crop_photo)
+	bar.go_back()
+	assert(bar.prefs.load_cover(path))
+	bar.prefs.cover_size = 0.78
+	bar.prefs.expanded.curve = true
+	bar.prefs.show_curve = true
+	bar.prefs.show_inner_curve = false
+	bar._choose_option(Settings.BarType.CIRCULAR_CENTERED, "bar_type")
+	for code in ["ko", "en"]:
+		app._change_language(code)
+		var mode := _button(bar._sections, Texts.labels.circular_centered)
+		assert(mode.tooltip_text == Texts.tooltips.bar_type)
+		var inner := _button(bar._sections, Texts.labels.show_inner_curve)
+		var outer := _button(bar._sections, Texts.labels.show_outer_curve)
+		assert(inner.tooltip_text == Texts.tooltips.show_inner_curve and not inner.button_pressed)
+		assert(outer.tooltip_text == Texts.tooltips.show_outer_curve and outer.button_pressed)
+		mode.pressed.emit()
+		var menu: Node = bar._panel.get_child(-1)
+		assert(_button(menu, Texts.labels.linear_centered).tooltip_text == Texts.tooltips.linear_centered)
+		assert(_button(menu, Texts.labels.circular_centered).tooltip_text == Texts.tooltips.circular_centered)
+		bar.go_back()
+		var found := false
+		for slider in bar._sections.find_children("*", "HSlider", true, false):
+			if slider.tooltip_text == Texts.tooltips.cover_size:
+				assert(slider.get_parent().get_child(0).text == Texts.labels.cover_size)
+				assert(slider.value == 78)
+				found = true
+		assert(found)
+
+
 func _run() -> void:
 	var config := ConfigFile.new()
 	config.set_value("session", "light", true)
@@ -100,6 +156,8 @@ func _run() -> void:
 	_check_packs()
 	assert(app.preferences.language == "ko")
 	var preview = app.roll.song
+	bar.prefs.expanded.background = true
+	bar.prefs.show_guides = false
 	bar.prefs.tile_shape = Settings.TileShape.DROP
 	bar.prefs.tile_tail = Settings.TileTail.LIGHTNING
 	bar.prefs.bolt_async = true
@@ -147,6 +205,7 @@ func _run() -> void:
 	_select("en")
 	_check_bolt_timing()
 	assert(app.roll.messages == Texts.PACKS.en.messages and app.roll.formats == Texts.PACKS.en.formats)
+	await _check_image_text()
 	bar._set_tab(1)
 	bar._reset_scene_settings()
 	assert(app.preferences.language == "en")

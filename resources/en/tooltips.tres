@@ -48,7 +48,19 @@ The music and the timing of key presses stay the same."
 tile_opacity = "Adjust transparency for tiles and key highlights. Use Drop Effects to adjust particles and glow separately."
 background_opacity = "Adjust the transparency of the background image or color.
 At 100%, only the black backdrop is visible."
-photo = "Choose a PNG, JPG, WebP or BMP image."
+show_guides = "Show a vertical line above each C key. Uncheck to hide the lines on the background."
+guide_color = "Choose a line color from the palette. Auto uses black or white based on background brightness."
+guide_width = "Adjust the width of each vertical line from 1 to 10 px."
+guide_transparency = "Adjust the transparency of the vertical lines. At 100%, the lines disappear."
+reset_guide_color = "Restore automatic line color based on background brightness."
+photo = "Choose a PNG, JPEG, WebP, BMP, GIF or AVIF background image."
+cover_art = "Choose a photo for the center of the circular bars. It appears above the background."
+cover_size = "At 100%, the cover edge meets the base of the bars.
+At 0%, the cover is hidden without removing the image."
+remove_cover = "Remove the cover art and keep the original file."
+edit_crop = "Adjust the crop of this image."
+cancel_crop = "Cancel changes (Esc)"
+apply_crop = "Apply crop (Enter)"
 color = "Use a solid background color."
 mode = "Choose how tiles get their colors."
 auto_color = "Assign colors automatically in track order."
@@ -101,7 +113,11 @@ bar_rotation = "Rotate the bars and curve clockwise around the center.
 At 0°, 20 Hz and 20 kHz meet at the bottom of the circle."
 linear = "Frequencies increase from left to right by default."
 circular = "Frequencies increase clockwise, starting at the bottom by default."
-bar_inverted = "Point linear bars down or circular bars inward. The curve and reflection flip with them."
+linear_centered = "Each bar extends half its length to either side of the display’s center line."
+circular_centered = "Each bar extends half its length inward and half outward from the ring.
+The inner half appears over the cover art."
+bar_inverted = "Flip the bars, curve and reflection together.
+Inward bars and the curve draw over the cover without resizing it."
 bar_width = "The share of each frequency band filled by its bar. At 0% the bars disappear. At 100% they touch.
 For lightning, this controls the width of the zigzag."
 bar_shape = "Choose the outline of each bar. Each shape remembers its own tip rounding."
@@ -130,10 +146,18 @@ bar_per_band = "Each bar changes color and transparency based on its own frequen
 bar_low = "Choose the color for quiet sounds at or below −66 dB."
 bar_high = "Choose the highlight color for bars at 0 dB."
 bar_opacity = "0% is opaque. 100% is fully transparent."
-show_frequencies = "Show or hide the tick marks and labels in Hz and kHz."
+show_frequencies = "Show or hide the tick marks and labels in Hz and kHz.
+Flipping circular bars moves the scale outside the ring without resizing the cover."
 show_reflection = "Show a reflection across the bar axis.
+Outward bars reflect on the cover without adding glow to it.
+Centered layouts show only the glow on solid backgrounds.
 Silent bands keep only the base, with no reflection."
-show_curve = "Connect the bar tips with a Bézier curve. In a circle, the first and last bars are also connected."
+show_curve = "Connect the bar tips with a Bézier curve.
+In centered layouts, toggle the lower and upper curves separately."
+show_inner_curve = "In a linear layout, connect the lower bar tips before rotation.
+In a circular layout, connect the tips inside the ring."
+show_outer_curve = "In a linear layout, connect the upper bar tips before rotation.
+In a circular layout, connect the tips outside the ring."
 curve_mode = "Choose how the curve responds to volume independently of the bars."
 curve_global = "The whole curve changes color based on overall volume."
 curve_per_band = "Curve colors follow individual frequency bands and blend smoothly between bars."

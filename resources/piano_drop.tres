@@ -55,7 +55,7 @@ localized_titles = Dictionary[String, String]({
 
 [sub_resource type="Resource" id="Background"]
 script = ExtResource("2")
-settings = Array[String](["background", "background_transparency"])
+settings = Array[String](["background", "background_transparency", "show_guides"])
 id = "background"
 title = "배경"
 localized_titles = Dictionary[String, String]({

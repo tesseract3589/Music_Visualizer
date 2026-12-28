@@ -11,7 +11,7 @@ $groups = [ordered]@{
     ui          = @('visualizer', 'messages', 'localization')
     settings    = @('scene_presets', 'session')
     piano       = @('piano_render', 'impact_light')
-    bars        = @('frequency_bars', 'bar_render')
+    bars        = @('frequency_bars', 'artwork', 'bar_render')
     audio       = @('audio_formats')
     midi        = @('midi')
     sync        = @('auto_sync')
@@ -39,7 +39,7 @@ $project = Split-Path -Parent $PSScriptRoot
 foreach ($test in ($selected | Select-Object -Unique)) {
     $benchmark = $test -eq 'benchmark_piano_drop'
     $file = if ($benchmark) { "$test.gd" } else { "test_$test.gd" }
-    $frames = if ($benchmark) { 1600 } elseif ($test -eq 'auto_sync') { 1800 } else { 600 }
+    $frames = if ($benchmark) { 1600 } elseif ($test -in @('auto_sync', 'artwork')) { 1800 } else { 600 }
     $modes = @('headless')
     if ($test -in @('piano_render', 'impact_light', 'bar_render', 'benchmark_piano_drop')) {
         if ($Renderer -ne 'both') { $modes = @($Renderer) }

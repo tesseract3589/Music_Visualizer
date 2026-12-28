@@ -30,9 +30,12 @@ float slope(float left, float right) {
 }
 
 void vertex() {
-	int i = int(VERTEX.x);
+	// Negative segment IDs trace the other tips using the same spectrum.
+	bool opposite = VERTEX.x < 0.0;
+	int i = int(opposite ? -VERTEX.x - 1.0 : VERTEX.x);
+	float growth = opposite ? -direction : direction;
 	float t = abs(VERTEX.y) - 1.0;
-	float sample_x = VERTEX.x + t;
+	float sample_x = float(i) + t;
 	float a = level(i);
 	float b = level(i + 1);
 	float m = slope(a - level(i - 1), b - a);
@@ -55,12 +58,12 @@ void vertex() {
 		float step_angle = TAU / float(count);
 		float angle = (mod(sample_x, float(count)) + 0.5) * step_angle;
 		vec2 radial = vec2(sin(angle), -cos(angle));
-		float r = radius + direction * height;
+		float r = radius + growth * height;
 		point = radial * r;
-		normal = radial * (r * step_angle) - vec2(-radial.y, radial.x) * (direction * gradient);
+		normal = radial * (r * step_angle) - vec2(-radial.y, radial.x) * (growth * gradient);
 	} else {
-		point = vec2((sample_x + 0.5) * pitch, -direction * height);
-		normal = vec2(direction * gradient, pitch);
+		point = vec2((sample_x + 0.5) * pitch, -growth * height);
+		normal = vec2(growth * gradient, pitch);
 	}
 	VERTEX = origin + point + normalize(normal) * offset;
 }

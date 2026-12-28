@@ -3,7 +3,7 @@ extends RefCounted
 const SceneSettings = preload("res://scene_settings.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const FORMAT := "music_visualizer.scene_preset"
-const VERSION := 11
+const VERSION := 16
 const MAX_BYTES := 1024 * 1024
 
 const Texts = preload("res://resources/localization.gd")
@@ -22,6 +22,7 @@ func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
 		values[key] = _encode(key, settings.get(key))
 	if not settings.use_photo:
 		values.photo_path = ""
+		values.photo_crop = _encode("photo_crop", SceneSettings.Artwork.FULL)
 	var data := {
 		"format": FORMAT, "version": VERSION,
 		"scene_id": scene.id, "scene_title": scene.display_title,
@@ -100,6 +101,19 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 			keys.erase(key)
 	if data.version < 11:
 		keys.erase("bolt_async")
+	if data.version < 12 and not scene.audio_only:
+		keys.erase("show_guides")
+	if data.version < 13 and not scene.audio_only:
+		for key in SceneSettings.GUIDE_KEYS:
+			keys.erase(key)
+	if data.version < 14:
+		for key in ["photo_crop", "cover_path", "cover_crop"]:
+			keys.erase(key)
+	if data.version < 15 and scene.audio_only:
+		keys.erase("cover_size")
+	if data.version < 16 and scene.audio_only:
+		keys.erase("show_inner_curve")
+		keys.erase("show_outer_curve")
 	if values.size() != keys.size():
 		return null
 
@@ -115,6 +129,8 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	for key in keys:
 		if candidate.get(key) != config.get_value("preset", key):
 			return null
+	if data.version < 16 and scene.audio_only and candidate.bars_centered():
+		return null
 	if data.version < 3 and scene.audio_only:
 		if candidate.display_width > 1.0 or candidate.display_height > 1.0:
 			return null
@@ -122,18 +138,30 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	message = messages.preset_loaded.format({"scene": scene.display_title})
 	if candidate.use_photo:
 		var photo := candidate.photo_path.replace("\\", "/")
-		if not photo.is_absolute_path() or photo.begins_with("//") or photo.get_extension().to_lower() not in [
-				"png", "jpg", "jpeg", "webp", "bmp"] or not candidate.load_photo(photo):
+		if not _local_image(photo) or not candidate.load_photo(photo, candidate.photo_crop):
 			candidate.use_photo = false
 			candidate.photo_path = ""
 			message = messages.preset_photo_missing
 	else:
 		candidate.photo_path = ""
+	if candidate.cover_path:
+		var cover := candidate.cover_path.replace("\\", "/")
+		if not _local_image(cover) or not candidate.load_cover(cover, candidate.cover_crop):
+			candidate.clear_cover()
+			var missing_both: bool = values.use_photo and not candidate.use_photo
+			message = messages.preset_images_missing if missing_both else messages.preset_cover_missing
 	return candidate
+
+
+static func _local_image(path: String) -> bool:
+	return path.is_absolute_path() and not path.begins_with("//") \
+		and path.get_extension().to_lower() in SceneSettings.Artwork.EXTENSIONS
 
 
 # Keep the file plain JSON. No serialized objects or scripts are loaded.
 static func _encode(key: String, value):
+	if value is Rect2:
+		return [value.position.x, value.position.y, value.size.x, value.size.y]
 	if value is Color:
 		return [value.r, value.g, value.b, value.a]
 	if value is PackedColorArray:
@@ -165,6 +193,14 @@ static func _color(value):
 
 
 static func _decode(key: String, value, default_value, track_count: int):
+	if default_value is Rect2:
+		if not value is Array or value.size() != 4:
+			return null
+		for component in value:
+			if not _number(component) or component < 0 or component > 1:
+				return null
+		var crop := Rect2(value[0], value[1], value[2], value[3])
+		return crop if SceneSettings.Artwork.valid(crop) else null
 	if default_value is int:
 		return int(value) if _number(value) and value == floor(value) and abs(value) < 2147483648 else null
 	if default_value is float:

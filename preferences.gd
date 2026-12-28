@@ -53,6 +53,8 @@ func apply_scene_settings(settings: SceneSettings) -> void:
 	for key in SceneSettings.SAVED_KEYS:
 		scene.set(key, settings.get(key))
 	scene.photo = settings.photo
+	scene.photo_luminance = settings.photo_luminance
+	scene.cover = settings.cover
 
 
 func set_midi(path: String) -> void:

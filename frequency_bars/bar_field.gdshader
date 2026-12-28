@@ -8,10 +8,12 @@ uniform vec2 extent;
 uniform vec2 origin;
 uniform float radius;
 uniform float direction;
+uniform bool centered;
 uniform int count;
 uniform float thickness;
 uniform int shape;
 uniform bool reflection;
+uniform float reflection_gap = 12.0;
 uniform float default_roundness;
 uniform float roundness;
 
@@ -46,21 +48,29 @@ float radial_end(vec2 p, float end_radius, float slope, float height, vec2 side)
 	return max(p.y, abs(p.x) * side.x - (end_radius + slope * p.y) * side.y);
 }
 
-float profile(int band, vec2 p, float height, float half_width, bool reflected) {
+float profile(int band, vec2 p, float height, float half_width, bool reflected, float growth) {
 	if (shape == LIGHTNING) {
 		return bolt_distance(band, p, height, half_width);
 	}
 	float half_height = height * 0.5;
 	vec2 q = abs(p - vec2(0.0, half_height));
 	if (shape == RECTANGLE) {
+		// The two halves share a flat join. Only exposed ends get rounded.
+		float length_limit = centered ? height : half_height;
 		if (radius > 0.0 && !reflected) {
 			float angle = PI * thickness / float(count);
 			vec2 side = vec2(cos(angle), sin(angle));
-			float root = radial_end(vec2(p.x, -p.y), radius, -direction, height, side);
-			float tip = radial_end(vec2(p.x, p.y - height), radius + direction * height, direction, height, side);
+			float tip = radial_end(vec2(p.x, p.y - height), radius + growth * height, growth, 2.0 * length_limit, side);
+			if (centered) {
+				return tip;
+			}
+			float root = radial_end(vec2(p.x, -p.y), radius, -growth, height, side);
 			return max(root, tip);
 		}
-		float r = corner_radius(min(half_width, half_height), half_width);
+		if (centered) {
+			q.y = p.y - half_height;
+		}
+		float r = corner_radius(min(half_width, length_limit), half_width);
 		vec2 d = q - vec2(half_width, half_height) + r;
 		return length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;
 	}
@@ -70,14 +80,15 @@ float profile(int band, vec2 p, float height, float half_width, bool reflected) 
 	if (radius > 0.0 && !reflected) {
 		// The ellipse touches its angular cell along a tangent. Using the
 		// local arc length at every pixel would turn it into a teardrop.
-		float center = radius + (shape == TRIANGLE ? 0.0 : direction * half_height);
-		float reach = shape == TRIANGLE ? (direction < 0.0 ? height : 0.0) : half_height;
+		float center = radius + (shape == TRIANGLE ? 0.0 : growth * half_height);
+		float reach = shape == TRIANGLE ? (growth < 0.0 ? height : 0.0) : half_height;
 		float scale = tan(PI * thickness / float(count));
 		half_width = center * scale;
 		oval_width = sqrt(max(0.0, center * center - reach * reach)) * scale;
 	}
 	float span = mix(half_width * (1.0 - u), oval_width * sqrt(max(0.0, 1.0 - u * u)), roundness);
-	return max(q.y - half_height, q.x - span);
+	float end_distance = centered && shape == TRIANGLE ? p.y - height : q.y - half_height;
+	return max(end_distance, q.x - span);
 }
 
 vec4 sample_band(int index, vec2 p, float pitch, float pixel) {
@@ -93,23 +104,29 @@ vec4 sample_band(int index, vec2 p, float pitch, float pixel) {
 		float angle = p.x / r;
 		p = vec2(r * sin(angle), (r * cos(angle) - radius) * direction);
 	}
+	// Fold the signed distance after projection so radial halves share a straight base.
+	float growth = direction;
+	if (centered && p.y < 0.0) {
+		growth = -direction;
+		p.y = -p.y;
+	}
 	bool reflected = p.y < -pixel;
 	if (height <= 0.0 || p.y > height + pixel) {
 		return vec4(0.0);
 	}
 	float opacity = 1.0;
 	if (reflected) {
-		if (!reflection || data.y <= 0.0 || p.y > -12.0) {
+		if (!reflection || data.y <= 0.0 || p.y > -reflection_gap) {
 			return vec4(0.0);
 		}
-		p.y = (-p.y - 12.0) * 5.0;
+		p.y = (-p.y - reflection_gap) * 5.0;
 		opacity = 0.2 * data.y * max(0.0, 1.0 - p.y / height);
 		if (opacity <= 0.0) {
 			return vec4(0.0);
 		}
 	}
 	float width = pitch * thickness;
-	float distance_to_edge = profile(index, p, height, width * 0.5, reflected);
+	float distance_to_edge = profile(index, p, height, width * 0.5, reflected, growth);
 	float mask = clamp(0.5 - distance_to_edge / pixel, 0.0, 1.0);
 	vec4 tint = texelFetch(bands, ivec2(index, 0), 0);
 	tint.a *= opacity * min(mask, min(width, height) / pixel);

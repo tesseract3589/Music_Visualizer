@@ -2,6 +2,7 @@ extends RefCounted
 
 const FONT = preload("res://assets/font/GhostyRoundGhost-Regular.ttf")
 const ICONS := {
+	"crop": '<path d="M6 2v16h16M2 6h16v16"/>',
 	"save": '<path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/>',
 	"sync": '<path d="M3 10v4m4-8v12m5-15v18m5-13v8m4-6v4"/>',
 	"piano": '<rect x="2" y="3" width="20" height="18" rx="3"/><path d="M9 4v16M15 4v16"/><path stroke-width="3.6" d="M9 5v7M15 5v7"/>',

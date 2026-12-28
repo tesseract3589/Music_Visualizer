@@ -9,6 +9,12 @@ extends Resource
 @export_multiline var open_midi: String
 @export_multiline var open_audio: String
 @export_multiline var open_photo: String
+@export_multiline var open_cover: String
+@export_multiline var image_loading: String
+@export_multiline var crop_hint: String
+@export_multiline var cover_failed: String
+@export_multiline var preset_cover_missing: String
+@export_multiline var preset_images_missing: String
 ## 두 파일 모두 복원하지 못했을 때 {midi}와 {audio}로 파일 종류를 표시합니다.
 @export var restore_pair: String
 ## {files}에는 복원하지 못한 파일의 종류가 들어갑니다.
