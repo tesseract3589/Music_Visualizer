@@ -1,6 +1,7 @@
 extends AudioStreamPlayer
 
 const AudioLoader = preload("res://music/audio_loader.gd")
+const MediaPath = preload("res://media_path.gd")
 
 ## The MIDI timeline is silent. Only an explicitly attached recording can play.
 var time := 0.0
@@ -8,7 +9,7 @@ var running := false
 var audio_path := ""
 var audio_name: String:
 	get:
-		return audio_path.get_file()
+		return MediaPath.filename(audio_path)
 var offset := 0.0
 var audio_only := false
 var _delay: float:
@@ -71,7 +72,7 @@ func attach(path: String) -> bool:
 	stop()
 	stream = recording
 	offset = 0.0
-	audio_path = ProjectSettings.globalize_path(path)
+	audio_path = MediaPath.stored(path)
 	_latency = AudioServer.get_output_latency()
 	seek_to(0.0 if audio_only else time)
 	return true
@@ -104,6 +105,9 @@ func toggle() -> void:
 	if running:
 		pause()
 		return
+	if stream and OS.has_feature("mobile"):
+		# The output route may have changed while the app was suspended.
+		_latency = AudioServer.get_output_latency()
 	running = true
 	seek_to(0.0 if time >= duration else time)
 

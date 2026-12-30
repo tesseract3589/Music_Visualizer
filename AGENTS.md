@@ -17,6 +17,7 @@ Godot 4.8 프로젝트다. [main.tscn](main.tscn)의 루트 `Visualizer2D`에 �
 | 설정 추가, 저장과 복원, 프리셋 호환성 | [세션과 프리셋 버전](docs/settings.md) | [환경 설정](preferences.gd), [장면 설정](scene_settings.gd), [프리셋](scene_preset.gd) |
 | MIDI 읽기와 쓰기, 재생 시점, 자동 싱크 | [재생과 싱크 보정](docs/playback.md) | [재생](music/playback.gd), [보정](music/auto_sync.gd) |
 | 파일 형식, 사진 자르기, 디코더 빌드, 배포와 라이선스 | [미디어와 배포](docs/media.md) | [음원](music/audio_loader.gd), [이미지](artwork.gd), [내보내기](addons/audio_decoder/plugin.gd) |
+| 모바일 렌더러, 터치, 안전 영역, Android·iOS 파일 접근과 실기기 검증 | [모바일 호환성](docs/mobile.md) | [앱](main.gd), [터치](ui/touch_gesture.gd), [파일 경로](media_path.gd) |
 | 검사 선택, 개별 실행, 로컬 샘플, 성능 측정 | [검사 가이드](docs/testing.md) | [PowerShell 실행기](tests/run.ps1) |
 
 [README](README.md)에는 사용자가 알아야 할 실행 방법, 조작법, 지원 형식과 주의 사항만 **-습니다체**로 쓴다. 구현이나 검사 방법이 바뀌면 해당 주제 문서를 갱신하고, 새 주제가 생기면 위 표에 연결한다.

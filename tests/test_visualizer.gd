@@ -43,6 +43,10 @@ func _run() -> void:
 	assert(not bar.visible)
 	_key(KEY_F1)
 	assert(bar.visible)
+	await _click(bar._hide_button)
+	assert(not bar.visible)
+	await _click(bar._settings_button)
+	assert(bar.visible and not bar.has_menu())
 	_key(KEY_SPACE)
 	await process_frame
 	await process_frame

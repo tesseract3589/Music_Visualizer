@@ -3,6 +3,8 @@ extends SceneTree
 const Main = preload("res://main.tscn")
 const Preferences = preload("res://preferences.gd")
 const Features = preload("res://music/sync_features.gd")
+const AudioLoader = preload("res://music/audio_loader.gd")
+const MediaPath = preload("res://media_path.gd")
 const CONFIG := "res://.godot/test_audio_formats.cfg"
 const SAMPLES := "res://DevSamples/TestSamples"
 const FORMATS := ["mp3", "wav", "ogg", "aac", "flac", "m4a", "opus"]
@@ -44,6 +46,12 @@ func _run() -> void:
 	for filename in files:
 		var path := SAMPLES.path_join(filename)
 		assert(FileAccess.file_exists(path), path)
+		var ext := filename.get_extension()
+		if ext in AudioLoader.MOBILE_EXTENSIONS and filename != "sample-3s-opus.ogg":
+			assert(MediaPath.document_format(path) == ext)
+			assert(AudioLoader.load_file(path, true))
+		else:
+			assert(not AudioLoader.load_file(path, true))
 		app._files_dropped(PackedStringArray([path]))
 		assert(player.audio_path == ProjectSettings.globalize_path(path), path)
 		assert(app.toolbar._file_button.text == path.get_file())

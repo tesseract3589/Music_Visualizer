@@ -10,12 +10,12 @@ Godot의 **파일시스템**에서 아래 리소스를 더블클릭하고 **인�
 | --- | --- | --- | --- |
 | 창 제목, 상단 바, 설정 탭, 버튼, 옵션, 슬라이더, 체크박스 | [labels.tres](../resources/labels.tres) | [en/labels.tres](../resources/en/labels.tres) | [label_text.gd](../resources/label_text.gd) |
 | 파일 선택창, 안내와 오류, 제안 파일명, 기본 트랙명, 싱크 진행률 | [messages.tres](../resources/messages.tres) | [en/messages.tres](../resources/en/messages.tres) | [message_text.gd](../resources/message_text.gd) |
-| 마우스를 올렸을 때 나오는 설명과 단축키 | [tooltips.tres](../resources/tooltips.tres) | [en/tooltips.tres](../resources/en/tooltips.tres) | [tooltip_text.gd](../resources/tooltip_text.gd) |
+| 마우스를 올렸을 때 나오는 설명, UI 탭의 단축키와 터치 조작법 | [tooltips.tres](../resources/tooltips.tres) | [en/tooltips.tres](../resources/en/tooltips.tres) | [tooltip_text.gd](../resources/tooltip_text.gd) |
 | 소수점과 부호, 색상 코드, 시간, 단위, 트랙 번호, 옥타브와 주파수 눈금 | [formats.tres](../resources/formats.tres) | [en/formats.tres](../resources/en/formats.tres) | [format_text.gd](../resources/format_text.gd) |
 
 **장면명과 카테고리명**은 [piano_drop.tres](../resources/piano_drop.tres), [frequency_bars.tres](../resources/frequency_bars.tres), [noise_flow.tres](../resources/noise_flow.tres)에 있습니다. 장면 자체 또는 `categories` 안의 항목에서 한국어는 `title`, 영어는 `localized_titles`의 `en`을 수정합니다. 예를 들어 `Piano Drop`은 피아노 드롭 리소스 최상위의 **Localized Titles → en**에 있습니다. 화면에는 [display_title](../resources/titled_resource.gd)을 사용합니다.
 
-창 제목은 `labels.tres`의 `window_title`에서 수정합니다. 프로젝트 이름을 바꾸면 사용자 설정 경로가 달라질 수 있습니다. 상단 바 단축키의 표시명을 바꿔도 실제 입력 키는 F1입니다.
+창 제목은 `labels.tres`의 `window_title`에서 수정합니다. 프로젝트 이름을 바꾸면 사용자 설정 경로가 달라질 수 있습니다. 빗금 친 눈 버튼의 접근성 이름은 `hide_toolbar`, UI 탭의 조작법 제목은 `controls`입니다. 조작법 본문은 `tooltips.tres`에서 편집하며 터치 전용 설명은 `_touch`로 끝납니다. 모바일 지원 형식은 `messages.tres`의 `audio_formats_mobile`에도 반영합니다.
 
 ## 자리표시자와 서식
 

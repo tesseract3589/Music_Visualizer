@@ -6,6 +6,7 @@ render_mode blend_premul_alpha, unshaded;
 uniform sampler2D field : repeat_enable, filter_linear;
 uniform vec2 area;
 uniform int segments;
+uniform int strip_segments;
 uniform int seed_offset;
 uniform int group_size;
 uniform float life;
@@ -22,7 +23,8 @@ varying vec2 local;
 varying flat float head;
 
 void vertex() {
-	int particle = VERTEX_ID / (2 * (segments + 1) + 4);
+	int stride = strip_segments > 0 ? 2 * (strip_segments + 1) + 4 : 4;
+	int particle = VERTEX_ID / stride;
 	int pulse = int(INSTANCE_CUSTOM.w) + seed_offset;
 	int last = int(INSTANCE_CUSTOM.x) - 1;
 	int strand = (last / group_size) * group_size + particle;
@@ -41,7 +43,10 @@ void vertex() {
 		// Integrate on a fixed time grid, with a fractional final step at the head.
 		// Neither frame rate nor the current trail length changes the trajectory.
 		float dt = life / float(segments);
-		float t = head > 0.0 ? age : min(age, corner.x * dt);
+		// Slide the shorter strip along the same grid. Earlier segments
+		// would be fully transparent, but their integration cost is high.
+		float first = max(0.0, floor(age / dt) + 1.0 - float(strip_segments));
+		float t = head > 0.0 ? age : min(age, (first + corner.x) * dt);
 		// Share one random origin across the burst. Pull intermediate values
 		// inward without clipping the range or piling particles up on the edges.
 		vec2 pos = effect_values(pulse + 739).xy * 2.0 - 1.0;

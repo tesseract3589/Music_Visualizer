@@ -5,7 +5,8 @@
 [resource]
 script = ExtResource("1")
 window_title = "Music Visualizer"
-hide_shortcut = "F1"
+hide_toolbar = "Hide toolbar"
+controls = "Controls"
 settings = "Settings"
 ui = "UI"
 visual = "Scene"

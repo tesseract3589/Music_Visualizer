@@ -9,6 +9,7 @@ signal detach_midi_requested
 signal scene_requested(scene: SceneType)
 signal language_requested(code: String)
 signal display_wheel(event: InputEventMouseButton)
+signal display_pinch(previous: Vector2, center: Vector2, ratio: float)
 signal updated
 
 const Style = preload("res://ui/style.gd")
@@ -21,6 +22,8 @@ const Playback = preload("res://music/playback.gd")
 const Palette = preload("res://ui/palette.gd")
 const ImageCrop = preload("res://ui/image_crop.gd")
 const BackgroundPreview = preload("res://ui/background_preview.gd")
+const TouchGesture = preload("res://ui/touch_gesture.gd")
+const MediaPath = preload("res://media_path.gd")
 const DIRECT_COLORS := ["bar_color", "bar_low_color", "bar_high_color", "spark_color", "impact_color",
 	"flow_low_color", "flow_high_color"]
 const CURVE_COLORS := ["curve_color", "curve_low_color", "curve_high_color"]
@@ -51,6 +54,14 @@ var key_modes: Dictionary:
 		}
 
 var preferences: Preferences
+var mobile := OS.has_feature("mobile")
+var _backdrop := TouchGesture.new()
+var _controls_open := false
+var _scroll_tab := 0
+var _audio_formats: String:
+	get: return messages.audio_formats_mobile if mobile else messages.audio_formats
+var _audio_tip: String:
+	get: return TIPS.audio_only_touch if mobile else TIPS.audio_only
 var prefs: SceneSettings
 var _defaults := SceneSettings.new()
 var _scenes: Array[SceneType]
@@ -73,6 +84,7 @@ var _filename := ""
 var _scene_picker: Button
 var _file_button: Button
 var _settings_button: Button
+var _hide_button: Button
 var _play: Button
 var _time: Label
 var _end: Label
@@ -85,6 +97,7 @@ var _display_updates: Array[Callable] = []
 var _sections: VBoxContainer
 var _track_count: Label
 var _offset_field: LineEdit
+var _keyboard_field: LineEdit
 var _offset_slider: HSlider
 var _sync_button: Button
 var _save_button: Button
@@ -100,8 +113,25 @@ func configure(session: Preferences, playback: Playback, scenes: Array[SceneType
 	preferences = session
 	player = playback
 	_scenes = scenes
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_backdrop.tapped.connect(close_menu)
+	_backdrop.pinched.connect(func(previous: Vector2, center: Vector2, ratio: float):
+		if _menu == "settings" and _scene.audio_only:
+			display_pinch.emit(get_transform() * previous, get_transform() * center, ratio)
+	)
 	resized.connect(_fit_settings)
 	resized.connect(_fit_crop)
+
+
+func fit_mobile(area: Rect2) -> void:
+	# Scale the controls independently so the visualizer still fills the screen.
+	if not area.has_area():
+		return
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var factor := minf(area.size.x / 760.0, area.size.y / 520.0)
+	scale = Vector2.ONE * factor
+	size = (area.size / factor).floor()
+	position = area.position
 
 
 func set_scene_type(scene: SceneType) -> void:
@@ -140,9 +170,9 @@ func refresh_file_label() -> void:
 	_file_button.text = messages.choose_file if filename.is_empty() else filename
 	_file_button.clip_text = not filename.is_empty()
 	_file_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if filename else TextServer.OVERRUN_NO_TRIMMING
-	var hint := TIPS.audio_only if _scene.audio_only else TIPS.file
+	var hint := _audio_tip if _scene.audio_only else TIPS.file
 	_file_button.tooltip_text = _file_tip(filename, TIPS.flow_audio if _scene.detect_beats else hint)
-	_file_button.custom_minimum_size.x = 120 if not filename else 240
+	_file_button.custom_minimum_size.x = 120 if not filename or mobile else 240
 
 
 func _build_bar() -> void:
@@ -167,8 +197,8 @@ func _build_bar() -> void:
 	_file_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	refresh_file_label()
 	_divider(row)
-	_button(row, "", player.seek_to.bind(0.0), TIPS.start, "start")
-	_play = _button(row, "", player.toggle, TIPS.play, "play", "Inverted")
+	_button(row, "", player.seek_to.bind(0.0), TIPS.start_touch if mobile else TIPS.start, "start")
+	_play = _button(row, "", player.toggle, TIPS.play_touch if mobile else TIPS.play, "play", "Inverted")
 	_play.custom_minimum_size = Vector2(44, 44)
 	_time = _label(row, "", true)
 	_time.custom_minimum_size.x = 52
@@ -193,9 +223,8 @@ func _build_bar() -> void:
 	_divider(row)
 	_settings_button = _button(row, "", _toggle.bind("settings"), TIPS.settings, "settings")
 	_settings_button.accessibility_name = captions.settings
-	var hide := _button(row, captions.hide_shortcut, _hide_bar, TIPS.hide, "", "Raised")
-	hide.custom_minimum_size = Vector2(38, 30)
-	hide.add_theme_font_size_override("font_size", 14)
+	_hide_button = _button(row, "", _hide_bar, TIPS.hide_touch if mobile else TIPS.hide, "hidden")
+	_hide_button.accessibility_name = captions.hide_toolbar
 	refresh_playback()
 
 
@@ -204,7 +233,18 @@ func _hide_bar() -> void:
 	hide()
 
 
+func cancel_gestures() -> void:
+	_backdrop.reset()
+	_resume = false
+	_dragging = false
+	if _crop:
+		_crop._touch.reset()
+
+
 func refresh_playback() -> void:
+	if mobile and _keyboard_field:
+		var height := DisplayServer.virtual_keyboard_get_height() if _keyboard_field.has_focus() else 0
+		_fit_keyboard(height)
 	_play.disabled = player.duration <= 0
 	_seek.editable = not _play.disabled
 	_play.icon = style.icon("pause" if player.running else "play")
@@ -215,18 +255,36 @@ func refresh_playback() -> void:
 		_seek.set_value_no_signal(player.time)
 
 
+func _fit_keyboard(height: int) -> void:
+	# Move only the file or palette popup. Restore its anchor when editing ends.
+	var top := CONTENT_TOP
+	if height > 0:
+		var bottom := get_window().size.y - height
+		var field_bottom := _keyboard_field.get_screen_transform() * _keyboard_field.size
+		var pixels := get_screen_transform().get_scale().y
+		var limit := _panel.position.y + (bottom - field_bottom.y) / pixels - 8
+		top = clampf(limit, 0.0, CONTENT_TOP)
+	if not is_equal_approx(_panel.position.y, top):
+		_panel.position.y = top
+
+
 func _gui_input(event: InputEvent) -> void:
+	if _backdrop.handle(event):
+		return
 	if _is_click(event):
 		close_menu()
 	elif _menu == "settings" and _scene.audio_only and event is InputEventMouseButton \
 			and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		# The settings backdrop covers the canvas. Its panels consume their own scrolls.
-		display_wheel.emit(event)
+		display_wheel.emit(event.xformed_by(get_transform()))
 
 
 func _is_click(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		return event.pressed
 	# Godot also sends wheel events as mouse buttons, even through STOP controls.
-	return event is InputEventMouseButton and event.pressed and event.button_index in [
+	return event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION \
+		and event.pressed and event.button_index in [
 		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]
 
 
@@ -235,6 +293,7 @@ func _scene_button(parent: Control, scene: SceneType, action: Callable, in_menu 
 	button.icon = scene.icon if scene.icon else preload("res://assets/icons/piano_drop.svg")
 	if in_menu:
 		button.text = scene.display_title
+		button.always_show_title = mobile or DisplayServer.is_touchscreen_available()
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -262,6 +321,7 @@ func _toggle(key: String) -> void:
 
 
 func close_menu() -> void:
+	_backdrop.reset()
 	_display_updates.clear()
 	if _shade:
 		remove_child(_shade)
@@ -269,18 +329,24 @@ func close_menu() -> void:
 		_shade = null
 		_crop = null
 	if _settings_scroll:
-		_scroll = _settings_scroll.scroll_vertical
+		if _scroll_tab == 1:
+			_scroll = _settings_scroll.scroll_vertical
 		_settings_scroll = null
 		_sections = null
 		_track_count = null
 	_sync_button = null
 	_save_button = null
+	_keyboard_field = null
 	if _panel:
 		remove_child(_panel)
 		_panel.queue_free()
 		_panel = null
 	_menu = ""
 	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func has_menu() -> bool:
+	return not _menu.is_empty()
 
 
 func go_back() -> void:
@@ -323,14 +389,16 @@ func _popup(key: String, width := PANEL_WIDTH) -> VBoxContainer:
 		_panel.offset_right = -20
 		_panel.offset_top = CONTENT_TOP
 		_panel.offset_bottom = CONTENT_TOP
-	return _column(_margin(_panel, 16, 16), 12)
+	if mobile and key == "file":
+		return _column(_margin(_panel, 16, 10), 5)
+	return _column(_margin(_panel, 16, 16), 8 if mobile else 12)
 
 
 func show_error(message: String) -> void:
 	var list := _popup("error", 440)
 	var row := _row(list)
 	_notice(row, message)
-	_button(row, "", close_menu, TIPS.close, "close")
+	_button(row, "", close_menu, TIPS.close_touch if mobile else TIPS.close, "close")
 
 
 func _notice(parent: Control, message: String, subtle := false) -> void:
@@ -346,7 +414,7 @@ func _notice(parent: Control, message: String, subtle := false) -> void:
 func show_files() -> void:
 	var list := _popup("file", 405)
 	if _scene.audio_only:
-		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.audio_only)
+		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", _audio_tip)
 		return
 	if _scene.detect_beats:
 		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.flow_audio)
@@ -378,11 +446,20 @@ func show_files() -> void:
 	_button(row, "", _adjust.bind(0.0), TIPS.reset, "reset", "Raised")
 	_offset_slider = _slider(list, -10, 10, 0.001, player.offset, TIPS.offset)
 	_offset_slider.value_changed.connect(_adjust)
+	_nudge_row(list, 1.0)
+	if mobile or DisplayServer.is_touchscreen_available():
+		_nudge_row(list, -1.0)
+
+
+func _nudge_row(list: Control, direction: float) -> void:
 	var nudges := _row(list)
 	for step in [0.1, 0.01, 0.001]:
-		var button := _button(nudges, formats.decimal_text(step, -1, true), _nudge.bind(step), TIPS.nudge, "", "Raised")
+		var value: float = direction * step
+		var tip := TIPS.controls_offset_touch if mobile else TIPS.nudge
+		var button := _button(nudges, formats.decimal_text(value, -1, true), _nudge.bind(value), tip, "", "Raised")
 		button.size_flags_horizontal = EXPAND
-		button.gui_input.connect(_right_click.bind(step))
+		if direction > 0:
+			button.gui_input.connect(_right_click.bind(step))
 
 
 func _request_sync() -> void:
@@ -435,7 +512,7 @@ func _refresh_sync_button() -> void:
 
 
 func _file_tip(filename: String, hint: String) -> String:
-	hint = hint.format({"formats": messages.audio_formats})
+	hint = hint.format({"formats": _audio_formats})
 	return TIPS.selected_file.format({"filename": filename, "hint": hint}) if filename else hint
 
 
@@ -443,7 +520,7 @@ func _file_row(parent: Control, title: String, filename: String, kind: String, i
 	var row := _row(parent)
 	var label := _label(row, title)
 	label.custom_minimum_size.x = 60
-	var text := filename if filename else (messages.choose_file if kind == "midi" else messages.audio_formats)
+	var text := filename if filename else (messages.choose_file if kind == "midi" else _audio_formats)
 	var file := _button(row, text, open_requested.emit.bind(kind), _file_tip(filename, tip), icon, "Raised")
 	file.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if filename:
@@ -493,21 +570,25 @@ func _settings(notice := "") -> void:
 	_segment(tabs, captions.ui, _tab == 0, _set_tab.bind(0), TIPS.ui)
 	_segment(tabs, captions.visual, _tab == 1, _set_tab.bind(1), TIPS.visual)
 	_line(list)
-	if _tab == 0:
-		var languages := _setting_row(list, captions.language)
-		for code: String in Texts.PACKS:
-			var label: String = Texts.PACKS[code].labels.language_name
-			_segment(languages, label, code == preferences.language, language_requested.emit.bind(code), TIPS.language)
-		var themes := _setting_row(list, captions.theme)
-		_segment(themes, captions.light, preferences.light, _light.bind(true), TIPS.theme, "sun")
-		_segment(themes, captions.dark, not preferences.light, _light.bind(false), TIPS.theme, "moon")
-		return
-
+	_scroll_tab = _tab
 	_settings_scroll = ScrollContainer.new()
 	list.add_child(_settings_scroll)
 	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_sections = _column(_settings_scroll, 8)
 	_sections.size_flags_horizontal = EXPAND
+	_sections.minimum_size_changed.connect(_fit_settings)
+	if _tab == 0:
+		var languages := _setting_row(_sections, captions.language)
+		for code: String in Texts.PACKS:
+			var label: String = Texts.PACKS[code].labels.language_name
+			_segment(languages, label, code == preferences.language, language_requested.emit.bind(code), TIPS.language)
+		var themes := _setting_row(_sections, captions.theme)
+		_segment(themes, captions.light, preferences.light, _light.bind(true), TIPS.theme, "sun")
+		_segment(themes, captions.dark, not preferences.light, _light.bind(false), TIPS.theme, "moon")
+		_controls_category()
+		_fit_settings()
+		return
+
 	for category in _scene.categories:
 		if player.audio_only and "tracks" in category.settings:
 			continue
@@ -521,9 +602,43 @@ func _settings(notice := "") -> void:
 	save.size_flags_horizontal = EXPAND
 	load_button.size_flags_horizontal = EXPAND
 	_button(list, captions.reset_scene, _reset_scene_settings, TIPS.reset_scene, "", "ResetAll")
-	_sections.minimum_size_changed.connect(_fit_settings)
 	_fit_settings()
 	_settings_scroll.set_deferred("scroll_vertical", _scroll)
+
+
+func _controls_category() -> void:
+	var header := _button(_sections, captions.controls, Callable(), TIPS.category, "", "Raised")
+	var arrow := _chevron(header, "down" if _controls_open else "right")
+	var body := _column(_sections, 8)
+	body.visible = _controls_open
+	header.pressed.connect(func():
+		_controls_open = not _controls_open
+		body.visible = _controls_open
+		arrow.texture = style.icon("down" if _controls_open else "right")
+	)
+	_control_hint(body, "hidden", TIPS.hide_touch if mobile else TIPS.hide)
+	_control_hint(body, "play", TIPS.play_touch if mobile else TIPS.play)
+	_control_hint(body, "start", TIPS.start_touch if mobile else TIPS.start)
+	_control_hint(body, "audio", TIPS.seek)
+	_control_hint(body, "back", TIPS.controls_back_touch if mobile else TIPS.controls_back)
+	_control_hint(body, "sync", TIPS.controls_bars_touch if mobile else TIPS.controls_bars)
+	_control_hint(body, "crop", TIPS.controls_crop_touch if mobile else TIPS.controls_crop)
+	_control_hint(body, "tracks", TIPS.controls_offset_touch if mobile else TIPS.controls_offset)
+
+
+func _control_hint(parent: Control, icon: String, text: String) -> void:
+	var row := _row(_margin(parent, 8, 0), 12)
+	var image := TextureRect.new()
+	row.add_child(image)
+	image.texture = style.icon(icon)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.custom_minimum_size = Vector2(20, 20)
+	image.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	image.modulate = style.dim
+	image.mouse_filter = MOUSE_FILTER_IGNORE
+	var label := _label(row, text)
+	label.size_flags_horizontal = EXPAND
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func show_preset_result(message: String, applied := false) -> void:
@@ -692,7 +807,7 @@ func _add_setting(parent: Control, setting: String) -> void:
 			_percent_setting(parent, title, setting, TIPS.display_position)
 		"display_width", "display_height":
 			var title: String = captions.get(setting)
-			_percent_setting(parent, title, setting, TIPS.display_size,
+			_percent_setting(parent, title, setting, TIPS.controls_bars_touch if mobile else TIPS.display_size,
 				roundi(SceneSettings.MIN_DISPLAY * 100), roundi(SceneSettings.MAX_DISPLAY * 100))
 		"tile_color":
 			var row := _setting_row(parent, captions.tile_color)
@@ -818,7 +933,7 @@ func _bolt_timing(parent: Control) -> void:
 		radio.text = captions.bolt_async if staggered else captions.bolt_sync
 		radio.tooltip_text = TIPS.bolt_async if staggered else TIPS.bolt_sync
 		radio.size_flags_horizontal = EXPAND
-		radio.custom_minimum_size.y = 36
+		radio.custom_minimum_size.y = 44 if mobile else 36
 		radio.focus_mode = Control.FOCUS_NONE
 		radio.button_pressed = prefs.bolt_async == staggered
 		radio.toggled.connect(func(selected: bool):
@@ -834,7 +949,7 @@ func _checkbox(parent: Control, title: String, setting: String, tip: String) -> 
 	parent.add_child(check)
 	check.text = title
 	check.focus_mode = Control.FOCUS_NONE
-	check.custom_minimum_size.y = 36
+	check.custom_minimum_size.y = 44 if mobile else 36
 	check.tooltip_text = tip
 	check.button_pressed = prefs.get(setting)
 	check.toggled.connect(func(value: bool):
@@ -909,7 +1024,8 @@ func _flow_colors(parent: Control) -> void:
 			TIPS.flow_last_color if last else TIPS.flow_remove_color.format(fields), "trash")
 		remove.accessibility_name = TIPS.flow_remove_color.format(fields)
 		remove.disabled = last
-		remove.custom_minimum_size.y = 35
+		if not mobile:
+			remove.custom_minimum_size.y = 35
 	_percent_setting(parent, captions.flow_color_variation, "flow_color_variation", TIPS.flow_color_variation)
 
 
@@ -960,7 +1076,7 @@ func _bar_swatch(parent: Control, key: String, transparency: String, tip: String
 func _background(parent: Control) -> void:
 	var bg := _setting_row(parent, captions.background)
 	_segment(bg, captions.color, not prefs.use_photo, _solid, TIPS.color)
-	_segment(bg, captions.photo, prefs.use_photo, _photo, TIPS.photo)
+	_segment(bg, captions.photo, prefs.use_photo, _photo, TIPS.photo_touch if mobile else TIPS.photo)
 	if prefs.use_photo:
 		_image_row(_row(parent), false)
 	else:
@@ -1013,7 +1129,7 @@ func _background_option(list: Control, scene: SceneType) -> void:
 	preview.loaded.connect(func(success: bool):
 		button.disabled = not success
 		if success:
-			detail.text = values.photo_path.get_file() if values.use_photo else formats.color_text(values.background)
+			detail.text = MediaPath.filename(values.photo_path) if values.use_photo else formats.color_text(values.background)
 		else:
 			detail.text = messages.photo_failed
 			button.tooltip_text = messages.photo_failed
@@ -1031,13 +1147,14 @@ func _apply_background(preview: BackgroundPreview) -> void:
 func _image_row(row: Control, is_cover: bool) -> void:
 	var kind := "cover" if is_cover else "photo"
 	var path := prefs.cover_path if is_cover else prefs.photo_path
-	var tip := TIPS.cover_art if is_cover else TIPS.photo
+	var tip := TIPS.cover_art if is_cover else (TIPS.photo_touch if mobile else TIPS.photo)
 	if path.is_empty():
 		var choose := _button(row, captions.choose_image, open_requested.emit.bind(kind), tip, "photo", "Raised")
 		choose.size_flags_horizontal = EXPAND
 		return
-	var edit := _button(row, path.get_file(), crop_image.bind(kind, path),
-		_file_tip(path.get_file(), TIPS.edit_crop), "crop", "Raised")
+	var filename := MediaPath.filename(path)
+	var edit := _button(row, filename, crop_image.bind(kind, path),
+		_file_tip(filename, TIPS.edit_crop), "crop", "Raised")
 	edit.size_flags_horizontal = EXPAND
 	edit.clip_text = true
 	edit.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1067,7 +1184,7 @@ func crop_image(kind: String, path: String) -> void:
 	var header := _row(list, 12)
 	_crop_title = _label(header, "")
 	_crop_title.add_theme_font_size_override("font_size", 19)
-	var filename := _label(header, path.get_file(), true)
+	var filename := _label(header, MediaPath.filename(path), true)
 	filename.clip_text = true
 	filename.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	filename.size_flags_horizontal = EXPAND
@@ -1082,7 +1199,7 @@ func crop_image(kind: String, path: String) -> void:
 	_apply_crop.disabled = true
 	_crop.loaded.connect(_image_loaded)
 	var previous := Rect2()
-	if ProjectSettings.globalize_path(path) == (prefs.cover_path if circular else prefs.photo_path):
+	if MediaPath.stored(path) == (prefs.cover_path if circular else prefs.photo_path):
 		previous = prefs.cover_crop if circular else prefs.photo_crop
 	_fit_crop()
 	_crop.start(path, circular, previous)
@@ -1098,13 +1215,15 @@ func _fit_crop() -> void:
 
 func _refresh_crop_text() -> void:
 	_crop_title.text = captions.crop_cover if _crop.circular else captions.crop_photo
-	_crop_hint.text = messages.crop_hint if _crop.source else messages.image_loading
+	_crop_hint.text = messages.crop_hint_touch if mobile else messages.crop_hint
+	if not _crop.source:
+		_crop_hint.text = messages.image_loading
 	_crop.accessibility_name = _crop_title.text
 	_crop.accessibility_description = _crop_hint.text
-	_cancel_crop.tooltip_text = TIPS.cancel_crop
-	_cancel_crop.accessibility_name = TIPS.cancel_crop
-	_apply_crop.tooltip_text = TIPS.apply_crop
-	_apply_crop.accessibility_name = TIPS.apply_crop
+	_cancel_crop.tooltip_text = TIPS.cancel_crop_touch if mobile else TIPS.cancel_crop
+	_cancel_crop.accessibility_name = _cancel_crop.tooltip_text
+	_apply_crop.tooltip_text = TIPS.apply_crop_touch if mobile else TIPS.apply_crop
+	_apply_crop.accessibility_name = _apply_crop.tooltip_text
 
 
 func _image_loaded(success: bool) -> void:
@@ -1117,6 +1236,7 @@ func _image_loaded(success: bool) -> void:
 
 func apply_crop() -> void:
 	if _crop and _crop.source and prefs.set_image(_crop.circular, _crop.path, _crop.source, _crop.selection):
+		MediaPath.set_retained(_crop.path, true)
 		go_back()
 		updated.emit()
 
@@ -1171,9 +1291,10 @@ func _modes(button: Button, labels: Array, selected: int, tips: Array, choose: C
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		option.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var height := dropdown.get_combined_minimum_size().y
-	var below := button.global_position.y + button.size.y + 4
-	var top := below if below + height <= size.y - 20 else button.global_position.y - height - 4
-	dropdown.position = Vector2(button.global_position.x, top) - _panel.global_position
+	var point := get_global_transform().affine_inverse() * button.global_position
+	var below := point.y + button.size.y + 4
+	var top := below if below + height <= size.y - 20 else point.y - height - 4
+	dropdown.position = Vector2(point.x, maxf(top, 4)) - _panel.position
 
 
 func _choose_mode(index: int) -> void:
@@ -1273,6 +1394,8 @@ func _palette(target: String) -> void:
 	var row := _heading(list, title)
 	var hex := _edit(row, formats.color_text(color), TIPS.hex_color, 120)
 	var picker := Palette.new()
+	if mobile:
+		picker.square_height = 134
 	list.add_child(picker)
 	picker.tooltip_text = TIPS.palette
 	picker.set_color(color)
@@ -1341,7 +1464,8 @@ func _slider_reset(row: Control, slider: HSlider, value: float, caption: String)
 		slider.set_value_no_signal(value)
 		slider.value_changed.emit(slider.value)
 	var reset := _button(row, "", apply_default, tip, "reset", "Raised")
-	reset.custom_minimum_size.y = 34
+	if not mobile:
+		reset.custom_minimum_size.y = 34
 
 
 func _integer_setting(parent: Control, title: String, key: String, low: int, high: int,
@@ -1414,7 +1538,7 @@ func _setting_row(parent: Control, text: String) -> HBoxContainer:
 
 func _heading(parent: Control, title: String) -> HBoxContainer:
 	var row := _row(parent)
-	_button(row, "", go_back, TIPS.back, "back", "Raised")
+	_button(row, "", go_back, TIPS.back_touch if mobile else TIPS.back, "back", "Raised")
 	_label(row, title).size_flags_horizontal = EXPAND
 	return row
 
@@ -1458,12 +1582,13 @@ func _button(parent: Control, text: String, action: Callable, tip: String, icon 
 	button.theme_type_variation = variant
 	button.text = text
 	button.tooltip_text = tip
-	button.custom_minimum_size = Vector2(40, 40)
+	button.custom_minimum_size = Vector2(44, 44) if mobile else Vector2(40, 40)
 	button.focus_mode = Control.FOCUS_NONE
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if icon:
 		button.icon = style.icon(icon)
 		if not text:
+			button.accessibility_name = tip
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if action.is_valid():
 		button.pressed.connect(action)
@@ -1497,7 +1622,7 @@ func _chevron(button: Button, icon := "down") -> TextureRect:
 
 func _swatch(parent: Control, color: Color, action: Callable) -> Button:
 	var button := _button(parent, "", action, TIPS.swatch)
-	button.custom_minimum_size = Vector2(39, 35)
+	button.custom_minimum_size = Vector2(39, 40 if mobile else 35)
 	for state in ["normal", "hover", "pressed"]:
 		var box := style.box(color, 9)
 		box.border_color = style.fg if state != "normal" else Color(style.dim, 0.45)
@@ -1508,6 +1633,8 @@ func _swatch(parent: Control, color: Color, action: Callable) -> Button:
 
 func _edit(parent: Control, text: String, tip: String, width: float) -> LineEdit:
 	var field := LineEdit.new()
+	if mobile:
+		_keyboard_field = field
 	parent.add_child(field)
 	field.custom_minimum_size = Vector2(width, 38)
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1524,7 +1651,7 @@ func _slider(parent: Control, low: float, high: float, step: float, value: float
 	slider.max_value = high
 	slider.step = step
 	slider.value = value
-	slider.custom_minimum_size = Vector2(80, 34)
+	slider.custom_minimum_size = Vector2(80, 44 if mobile else 34)
 	slider.size_flags_horizontal = EXPAND
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.focus_mode = Control.FOCUS_NONE

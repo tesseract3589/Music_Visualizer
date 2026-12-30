@@ -276,6 +276,7 @@ func _check_glow() -> void:
 	flow.update_audio_level(null, 0.65)
 	assert((await _frame(0.84)).get_data() == original)
 	flow.prefs.flow_trail_ms = trail_ms
+	await _frame(0.84)
 	# Drop the head triangles from a copy of the mesh to compare only the trails.
 	var original_mesh: Mesh = flow._batch.mesh
 	var arrays := original_mesh.surface_get_arrays(0)
@@ -405,6 +406,22 @@ func _check_beats(blank: Image) -> void:
 	flow.prefs.muted.clear()
 
 
+func _check_short_strips() -> void:
+	var default_trail: int = flow.prefs.flow_trail_ms
+	for length in [0, 125, 700, 1500]:
+		flow.prefs.flow_trail_ms = length
+		var trimmed := await _frame(1.95)
+		var mesh: ArrayMesh = flow._batch.mesh
+		var full: ArrayMesh = flow._particle_mesh(flow._group_size, flow.SEGMENTS)
+		assert(mesh.surface_get_array_len(0) < full.surface_get_array_len(0))
+		flow._batch.mesh = full
+		flow._shader.set_shader_parameter("strip_segments", flow.SEGMENTS)
+		assert((await _frame(1.95)).get_data() == trimmed.get_data())
+		flow._batch.mesh = mesh
+		flow._shader.set_shader_parameter("strip_segments", flow._strip)
+	flow.prefs.flow_trail_ms = default_trail
+
+
 func _run() -> void:
 	seed(12345)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
@@ -433,6 +450,7 @@ func _run() -> void:
 	flow.prefs.muted.clear()
 	await _check_glow()
 	await _check_beats(blank)
+	await _check_short_strips()
 	var trails := (await _frame(0.84)).get_data()
 	await process_frame
 	await RenderingServer.frame_post_draw

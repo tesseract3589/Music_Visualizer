@@ -24,7 +24,7 @@ func _run() -> void:
 				assert(property.type == TYPE_STRING)
 				assert(not resource.get(property.name).is_empty(), property.name)
 	labels.window_title = "Translated window"
-	labels.hide_shortcut = "Hide"
+	labels.hide_toolbar = "Hide"
 	formats.playback_time = "{seconds}s {minutes}m"
 	formats.decimal_separator = ","
 	formats.positive_sign = "＋"
@@ -61,7 +61,8 @@ func _run() -> void:
 	var bar = app.toolbar
 	assert(bar._file_button.text == messages.choose_file and app.roll.song.tracks[0] == messages.preview_left)
 	assert(root.title == labels.window_title)
-	assert(_has_text(bar._bar, "Button", labels.hide_shortcut))
+	assert(bar._hide_button.text.is_empty() and bar._hide_button.accessibility_name == labels.hide_toolbar)
+	assert(bar._hide_button.icon == bar.style.icon("hidden"))
 	assert(bar._time.text == "00s 0m" and formats.time_text(125.8) == "05s 2m")
 	assert(messages.midi_name in app._save_dialog.filters[0])
 	app._dialog.use_native_dialog = false

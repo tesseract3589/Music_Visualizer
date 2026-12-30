@@ -1,13 +1,18 @@
 extends RefCounted
 
 const EXTENSIONS := ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"]
+const MOBILE_EXTENSIONS := ["mp3", "wav", "ogg"]
+const MediaPath = preload("res://media_path.gd")
 const WINDOWS_DECODER := "res://tools/windows/DecodeAudio.exe"
 const WINDOWS_OPUS_DECODER := "res://tools/windows/DecodeOpus.exe"
 
 
-static func load_file(path: String) -> AudioStream:
-	var extension := path.get_extension().to_lower()
-	if extension not in EXTENSIONS or not FileAccess.file_exists(path):
+static func load_file(path: String, mobile := OS.has_feature("mobile")) -> AudioStream:
+	var document := MediaPath.is_document(path)
+	var extension := MediaPath.document_format(path) if document else path.get_extension().to_lower()
+	if extension not in (MOBILE_EXTENSIONS if mobile else EXTENSIONS):
+		return null
+	if not document and not FileAccess.file_exists(path):
 		return null
 	match extension:
 		"mp3":
@@ -17,6 +22,8 @@ static func load_file(path: String) -> AudioStream:
 			return mp3
 		"ogg", "opus":
 			if extension == "opus" or _is_ogg_opus(path):
+				if mobile or document:
+					return null
 				return _decode(ProjectSettings.globalize_path(path), true)
 			var ogg := AudioStreamOggVorbis.load_from_file(path)
 			if ogg:

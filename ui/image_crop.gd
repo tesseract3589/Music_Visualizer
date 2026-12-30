@@ -3,6 +3,7 @@ extends Control
 ## Keep the unmodified image and normalized selection local until confirmation.
 const Artwork = preload("res://artwork.gd")
 const MASK = preload("res://ui/image_crop.gdshader")
+const TouchGesture = preload("res://ui/touch_gesture.gd")
 signal loaded(success: bool)
 
 var path: String
@@ -15,6 +16,7 @@ var _reader := Thread.new()
 var _dragging := false
 var _grab := Vector2.ZERO
 var _fraction := 1.0
+var _touch := TouchGesture.new()
 
 
 func start(file: String, is_cover: bool, previous: Rect2) -> void:
@@ -27,6 +29,11 @@ func start(file: String, is_cover: bool, previous: Rect2) -> void:
 	_mask.set_shader_parameter("circular", circular)
 	material = _mask
 	get_viewport().size_changed.connect(_fit_selection)
+	_touch.started.connect(_grab_at)
+	_touch.dragged.connect(_move_to)
+	_touch.ended.connect(func(): _dragging = false)
+	_touch.pinched.connect(_pinch)
+	get_window().focus_exited.connect(_touch.reset)
 	if _reader.start(Artwork.read.bind(file)) != OK:
 		set_process(false)
 		loaded.emit(false)
@@ -76,27 +83,52 @@ func _select(center: Vector2, scale: float) -> void:
 	_mask.set_shader_parameter("selection", Vector4(start.x, start.y, extent.x, extent.y))
 
 
-func _gui_input(event: InputEvent) -> void:
-	if not _texture or not event is InputEventMouse:
-		return
+func _uv(point: Vector2) -> Vector2:
 	var rect := image_rect()
-	var uv: Vector2 = (event.position - rect.position) / rect.size
-	var inside := selection.has_point(uv)
+	return (point - rect.position) / rect.size
+
+
+func _inside(uv: Vector2) -> bool:
 	if circular:
-		inside = ((uv - selection.get_center()) / selection.size).length_squared() <= 0.25
+		return ((uv - selection.get_center()) / selection.size).length_squared() <= 0.25
+	return selection.has_point(uv)
+
+
+func _grab_at(point: Vector2) -> void:
+	_dragging = image_rect().has_point(point)
+	var uv := _uv(point)
+	_grab = uv - selection.get_center() if _inside(uv) else Vector2.ZERO
+	_move_to(point)
+
+
+func _move_to(point: Vector2) -> void:
+	if _dragging:
+		_select(_uv(point) - _grab, _fraction)
+
+
+func _pinch(previous: Vector2, center: Vector2, ratio: float) -> void:
+	if image_rect().has_point(previous):
+		_select(selection.get_center() + _uv(center) - _uv(previous), _fraction * ratio)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not _texture or _touch.handle(event) or not event is InputEventMouse:
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = event.pressed and rect.has_point(event.position)
-			_grab = uv - selection.get_center() if inside else Vector2.ZERO
-		elif event.pressed and rect.has_point(event.position) and event.button_index in [
+			if event.pressed:
+				_grab_at(event.position)
+			else:
+				_dragging = false
+		elif event.pressed and image_rect().has_point(event.position) and event.button_index in [
 				MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
 			var factor: float = event.factor if event.factor > 0 else 1.0
 			_select(selection.get_center(), _fraction * pow(1.1, step * factor))
 			accept_event()
-	if _dragging:
-		_select(uv - _grab, _fraction)
-	mouse_default_cursor_shape = CURSOR_MOVE if inside or _dragging else CURSOR_ARROW
+	elif event is InputEventMouseMotion:
+		_move_to(event.position)
+	mouse_default_cursor_shape = CURSOR_MOVE if _dragging or _inside(_uv(event.position)) else CURSOR_ARROW
 
 
 func _draw() -> void:

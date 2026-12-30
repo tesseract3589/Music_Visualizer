@@ -2,6 +2,7 @@ extends RefCounted
 
 const SceneSettings = preload("res://scene_settings.gd")
 const SceneType = preload("res://resources/scene_type.gd")
+const MediaPath = preload("res://media_path.gd")
 const FORMAT := "music_visualizer.scene_preset"
 const VERSION := 22
 const MAX_BYTES := 1024 * 1024
@@ -33,7 +34,7 @@ func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
 	}
 	var bytes := JSON.stringify(data, "\t", true, true).to_utf8_buffer()
 	message = messages.preset_write_failed
-	if path.get_extension().to_lower() != "json":
+	if not MediaPath.is_document(path) and path.get_extension().to_lower() != "json":
 		path += ".json"
 		# A name changed after the save dialog has no overwrite confirmation.
 		if FileAccess.file_exists(path):
@@ -190,6 +191,8 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 
 
 static func _local_image(path: String) -> bool:
+	if MediaPath.is_document(path):
+		return OS.has_feature("android")
 	return path.is_absolute_path() and not path.begins_with("//") \
 		and path.get_extension().to_lower() in SceneSettings.Artwork.EXTENSIONS
 

@@ -25,13 +25,13 @@ var time := 0.0:
 var _post_roll := 0.0
 var _plan := BurstPlan.new()
 var _group_size := GROUP_SIZE
+var _strip := -1
 var _batch := MultiMesh.new()
 var _shader := ShaderMaterial.new()
 var _level: AudioLevel
 var _use_beats := false
 static var _field: ImageTexture
-static var _mesh: ArrayMesh
-static var _single_mesh: ArrayMesh
+static var _meshes: Dictionary[Vector2i, ArrayMesh] = {}
 
 
 func _ready() -> void:
@@ -46,8 +46,6 @@ func _ready() -> void:
 		var image := noise.get_seamless_image(256, 256)
 		image.bump_map_to_normal_map(18.0)
 		_field = ImageTexture.create_from_image(image)
-		_mesh = _particle_mesh(GROUP_SIZE)
-		_single_mesh = _particle_mesh(1)
 	_shader.shader = TRAILS
 	_shader.set_shader_parameter("field", _field)
 	_shader.set_shader_parameter("noise_table", FastRandom.texture())
@@ -55,11 +53,10 @@ func _ready() -> void:
 	_shader.set_shader_parameter("stagger", STAGGER)
 	_shader.set_shader_parameter("segments", SEGMENTS)
 	_shader.set_shader_parameter("seed_offset", SEED_OFFSET)
-	_shader.set_shader_parameter("group_size", GROUP_SIZE)
 	_batch.transform_format = MultiMesh.TRANSFORM_2D
 	_batch.use_custom_data = true
 	_batch.use_colors = true
-	_batch.mesh = _mesh
+	_select_mesh(GROUP_SIZE, _strip_length())
 	_batch.instance_count = MAX_PARTICLES
 	_batch.visible_instance_count = 0
 	for i in MAX_PARTICLES:
@@ -70,16 +67,38 @@ func _ready() -> void:
 	add_child(trails)
 
 
+func _strip_length() -> int:
+	if not prefs.flow_trail_ms:
+		return 0
+	# Keep one extra interval for the fractional step at the moving head.
+	# Bucket by six intervals to avoid rebuilding meshes while scrubbing.
+	var steps := ceili(prefs.flow_trail_ms * 0.001 * SEGMENTS / LIFE) + 1
+	return mini(SEGMENTS, ceili(steps / 6.0) * 6)
+
+
+func _select_mesh(group_size: int, strip: int) -> void:
+	if _group_size == group_size and _strip == strip:
+		return
+	_group_size = group_size
+	_strip = strip
+	var key := Vector2i(group_size, strip)
+	if not _meshes.has(key):
+		_meshes[key] = _particle_mesh(group_size, strip)
+	_batch.mesh = _meshes[key]
+	_shader.set_shader_parameter("group_size", group_size)
+	_shader.set_shader_parameter("strip_segments", strip)
+
+
 # Each group shares one mesh of strips and individual particle heads.
-static func _particle_mesh(group_size: int) -> ArrayMesh:
+static func _particle_mesh(group_size: int, strip: int) -> ArrayMesh:
 	var vertices := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for particle in group_size:
-		for step in SEGMENTS + 1:
+		for step in (strip + 1 if strip else 0):
 			var base := vertices.size()
 			vertices.append(Vector2(step, -1))
 			vertices.append(Vector2(step, 1))
-			if step < SEGMENTS:
+			if step < strip:
 				indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 2, base + 1, base + 3]))
 		var head := vertices.size()
 		for x in [-2, -1]:
@@ -176,10 +195,7 @@ func _fill_events(now: float) -> int:
 	# the vertex budget. Switch meshes without changing any strand IDs.
 	var groups := _plan.group_totals[end] - _plan.group_totals[first]
 	var group_size := GROUP_SIZE if groups <= MAX_GROUPS else 1
-	if _group_size != group_size:
-		_group_size = group_size
-		_batch.mesh = _mesh if group_size == GROUP_SIZE else _single_mesh
-		_shader.set_shader_parameter("group_size", group_size)
+	_select_mesh(group_size, _strip_length())
 	var count := 0
 	for i in range(end - 1, first - 1, -1):
 		var event := _plan.events[i]

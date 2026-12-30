@@ -2,6 +2,7 @@ extends Button
 
 var _slide: Tween
 var _open_width: float
+var always_show_title := false
 
 
 func _ready() -> void:
@@ -13,6 +14,8 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	alignment = HORIZONTAL_ALIGNMENT_LEFT
 	icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if always_show_title:
+		return
 	if text.is_empty():
 		# Keep the toolbar chevron aligned with the check in a collapsed menu row.
 		custom_minimum_size.x = get_minimum_size().x + get_theme_constant("h_separation")

@@ -1,23 +1,46 @@
 extends RefCounted
 
 const EXTENSIONS := ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"]
+const MOBILE_EXTENSIONS := ["png", "jpg", "jpeg", "webp", "bmp"]
+const MediaPath = preload("res://media_path.gd")
 const WINDOWS_DECODER := "res://tools/windows/DecodeImage.exe"
 const FULL := Rect2(0, 0, 1, 1)
 const MAX_SIDE := 4096
+const MOBILE_MAX_SIDE := 2048
 
 
-static func read(path: String) -> Image:
-	var ext := path.get_extension().to_lower()
-	if ext not in EXTENSIONS or not FileAccess.file_exists(path):
+static func read(path: String, mobile := OS.has_feature("mobile")) -> Image:
+	var document := MediaPath.is_document(path)
+	var ext := MediaPath.document_format(path) if document else path.get_extension().to_lower()
+	if ext not in (MOBILE_EXTENSIONS if mobile else EXTENSIONS):
 		return null
-	var image := _first_frame(path) if ext in ["gif", "avif"] else Image.load_from_file(path)
+	if not document and not FileAccess.file_exists(path):
+		return null
+	var image: Image
+	if document:
+		image = _read_document(path, ext)
+	else:
+		image = _first_frame(path) if ext in ["gif", "avif"] else Image.load_from_file(path)
 	if not image or image.is_empty():
 		return null
 	var longest := maxi(image.get_width(), image.get_height())
-	if longest > MAX_SIDE:
-		var size := (Vector2(image.get_size()) * (float(MAX_SIDE) / longest)).round().max(Vector2.ONE)
+	var limit := MOBILE_MAX_SIDE if mobile else MAX_SIDE
+	if longest > limit:
+		var size := (Vector2(image.get_size()) * (float(limit) / longest)).round().max(Vector2.ONE)
 		image.resize(int(size.x), int(size.y), Image.INTERPOLATE_BILINEAR)
 	return image
+
+
+static func _read_document(path: String, ext: String) -> Image:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var image := Image.new()
+	var result := ERR_FILE_UNRECOGNIZED
+	match ext:
+		"png": result = image.load_png_from_buffer(bytes)
+		"jpg": result = image.load_jpg_from_buffer(bytes)
+		"webp": result = image.load_webp_from_buffer(bytes)
+		"bmp": result = image.load_bmp_from_buffer(bytes)
+	return image if result == OK else null
 
 
 static func _first_frame(path: String) -> Image:

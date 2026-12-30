@@ -22,6 +22,12 @@
 - 선택 영역을 끌어서 위치를 옮기고 휠로 크기를 바꿉니다. ✓ 또는 Enter로 적용하고 × 또는 Esc로 취소합니다. 파일명을 누르면 다시 자르고 폴더 버튼으로 다른 사진을 고릅니다. 커버 옆의 ×는 원본을 유지하고 커버만 제거합니다.
 - [장면 설정](../scene_settings.gd)은 원본 경로와 0–1 범위로 정규화한 자르기 영역을 배경과 커버에 각각 저장합니다. 커버는 정사각형으로 잘라 [원형 마스크](../ui/image_crop.gdshader)를 적용합니다. 배경 사진의 밝기는 불러올 때 8 × 8개 지점을 샘플링해 계산합니다.
 
+## 모바일 파일 선택과 형식
+
+Android와 iOS의 [모바일 검증 절차](mobile.md)를 참고합니다. 외부 실행 파일을 사용할 수 없으므로 `AudioLoader.MOBILE_EXTENSIONS`와 `Artwork.MOBILE_EXTENSIONS`로 필터와 실제 로더를 제한합니다. MP3, WAV, OGG(Vorbis), PNG, JPEG, WebP, BMP를 지원하며 OGG 내부가 Opus이면 거절합니다. 모바일 사진은 디코딩 뒤 긴 변을 최대 2048px로 줄입니다. PC에서는 기존 4096px를 유지합니다.
+
+[파일 경로](../media_path.gd)는 Android 문서 URI를 그대로 보존합니다. 확장자를 알 수 없어도 파일 앞부분으로 형식을 선택합니다. [자르기](../ui/image_crop.gd)에서 한 손가락으로 선택 영역을 옮기고 두 손가락 간격으로 영역 크기를 바꿉니다. 두 손가락을 오므리면 선택 영역이 작아져 적용한 사진이 더 확대됩니다.
+
 ## Windows 빌드와 배포
 
 기본 Godot 에디터에서는 `tools/windows/`에 포함된 디코더를 바로 사용합니다. Windows 내보내기 시 [Windows Audio Decoder 플러그인](../addons/audio_decoder/plugin.gd)이 아래 네 파일을 앱 실행 파일 옆에 복사합니다. 배포할 때 함께 둡니다.

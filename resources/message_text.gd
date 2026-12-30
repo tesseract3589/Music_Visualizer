@@ -5,6 +5,7 @@ extends Resource
 @export_multiline var midi_name: String
 @export_multiline var audio_name: String
 @export_multiline var audio_formats: String
+@export_multiline var audio_formats_mobile: String
 @export_multiline var image_filter: String
 @export_multiline var open_midi: String
 @export_multiline var open_audio: String
@@ -12,6 +13,7 @@ extends Resource
 @export_multiline var open_cover: String
 @export_multiline var image_loading: String
 @export_multiline var crop_hint: String
+@export_multiline var crop_hint_touch: String
 @export_multiline var cover_failed: String
 @export_multiline var preset_cover_missing: String
 @export_multiline var preset_images_missing: String
@@ -25,6 +27,8 @@ extends Resource
 @export_multiline var drop_audio: String
 ## 원형 막대의 안쪽에 표시하는 짧은 안내입니다.
 @export_multiline var drop_audio_circular: String
+@export_multiline var select_audio_touch: String
+@export_multiline var dialog_failed: String
 ## {path}는 설정 파일 경로입니다.
 @export_multiline var preferences_failed: String
 

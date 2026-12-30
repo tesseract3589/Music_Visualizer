@@ -4,6 +4,7 @@ extends RefCounted
 ## Only the global lead-in and the tempo map change.
 const Reader = preload("res://music/midi_reader.gd")
 const Sync = preload("res://music/auto_sync.gd")
+const MediaPath = preload("res://media_path.gd")
 const MAX_DELTA := 0x0fffffff
 # A float32 alignment and the typed offset can cancel to a fraction of a
 # microsecond. Treat that as zero to avoid encoding a zero-length tempo.
@@ -25,9 +26,18 @@ var _tempos := PackedInt32Array()
 
 
 func save_new(path: String, source: Reader, sync: Sync, audio_offset := 0.0) -> bool:
-	if path.get_extension().to_lower() not in ["mid", "midi"]:
+	var document := MediaPath.is_document(path)
+	if not document and path.get_extension().to_lower() not in ["mid", "midi"]:
 		path += ".mid"
-	if FileAccess.file_exists(path):
+	if document:
+		# ACTION_CREATE_DOCUMENT has already created an empty destination.
+		# Never truncate an existing score, even if it was returned by a provider.
+		var destination := FileAccess.open(path, FileAccess.READ)
+		if not destination or destination.get_length() != 0:
+			_error_key = "midi_exists" if destination else "midi_create"
+			return false
+		destination.close()
+	elif FileAccess.file_exists(path):
 		_error_key = "midi_exists"
 		return false
 	var data := encode(source, sync, audio_offset)

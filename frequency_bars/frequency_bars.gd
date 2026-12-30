@@ -23,6 +23,7 @@ var song: Song
 var time := 0.0
 var layout := DisplayLayout.new()
 var preview_top := 0.0
+var mobile := OS.has_feature("mobile")
 var levels := PackedFloat32Array()
 var overall := 0.0
 var curve_levels := PackedFloat32Array()
@@ -234,7 +235,7 @@ func _draw_overlay() -> void:
 func _draw_hint(area: Rect2, ink: Color) -> void:
 	if area.size.x <= 300 or area.size.y - prefs.bar_root < 160:
 		return
-	var text := messages.drop_audio
+	var text := messages.select_audio_touch if mobile else messages.drop_audio
 	var width := minf(minf(area.size.x, size.x), 420.0)
 	var inner_radius := 0.0
 	var anchor := field.point(0.5, field.available * (0.41 if field.centered else 0.82))
@@ -253,7 +254,8 @@ func _draw_hint(area: Rect2, ink: Color) -> void:
 			width = minf(width, 2.0 * inner_radius)
 			if width < 96:
 				return
-			text = messages.drop_audio_circular
+			if not mobile:
+				text = messages.drop_audio_circular
 			anchor = field.origin
 	if not Rect2(Vector2.ZERO, size).has_point(anchor):
 		return

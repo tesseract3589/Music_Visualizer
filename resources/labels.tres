@@ -5,7 +5,8 @@
 [resource]
 script = ExtResource("1")
 window_title = "음악 비주얼라이저"
-hide_shortcut = "F1"
+hide_toolbar = "상단 바 숨기기"
+controls = "조작법"
 settings = "설정"
 ui = "UI"
 visual = "장면"

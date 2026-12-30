@@ -6,8 +6,11 @@ const SceneSettings = preload("res://scene_settings.gd")
 const HANDLE := 10.0
 const LABEL_SPACE := 40.0
 const WHEEL_STEP := 1.1
+const TOUCH_HANDLE := 22.0
+const TouchGesture = preload("res://ui/touch_gesture.gd")
 
 var prefs: SceneSettings
+var _touch := TouchGesture.new()
 var _dragging := false
 var _outline := false
 var _start: Vector2
@@ -16,14 +19,22 @@ var _edge := Vector2.ZERO
 
 
 func _ready() -> void:
+	_touch.started.connect(_begin_drag.bind(TOUCH_HANDLE))
+	_touch.dragged.connect(func(point: Vector2):
+		if _dragging:
+			_drag(point - _start)
+	)
+	_touch.pinched.connect(zoom)
+	_touch.ended.connect(func():
+		_dragging = false
+		_highlight(false)
+	)
 	mouse_exited.connect(func():
 		if not _dragging:
 			_highlight(false)
 	)
-	visibility_changed.connect(func():
-		_dragging = false
-		_highlight(false)
-	)
+	visibility_changed.connect(_touch.reset)
+	get_window().focus_exited.connect(_touch.reset)
 
 
 func bounds() -> Rect2:
@@ -32,16 +43,16 @@ func bounds() -> Rect2:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _touch.handle(event):
+		return
 	if event is InputEventMouseButton and zoom_with_wheel(event):
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = false
-		_hover(event.position)
-		if event.pressed and bounds().grow(HANDLE).has_point(event.position):
-			_dragging = true
-			_start = event.position
-			_original = bounds()
-			_highlight(true)
+		if event.pressed:
+			_begin_drag(event.position, HANDLE)
+		else:
+			_hover(event.position)
 	elif event is InputEventMouseMotion:
 		if _dragging and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_drag(event.position - _start)
@@ -50,38 +61,52 @@ func _gui_input(event: InputEvent) -> void:
 			_hover(event.position)
 
 
+func _begin_drag(point: Vector2, handle: float) -> void:
+	_hover(point, handle)
+	if bounds().grow(handle).has_point(point):
+		_dragging = true
+		_start = point
+		_original = bounds()
+		_highlight(true)
+
+
 func zoom_with_wheel(event: InputEventMouseButton) -> bool:
 	if not event.pressed or _dragging or not is_visible_in_tree():
 		return false
 	if event.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		return false
-	var area := bounds()
-	if not area.has_point(event.position):
-		return false
 	var steps := event.factor if event.factor > 0 else 1.0
 	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		steps = -steps
-	var extent := (area.size * pow(WHEEL_STEP, steps)).clamp(
-		size * SceneSettings.MIN_DISPLAY, size * SceneSettings.MAX_DISPLAY)
-	if not extent.is_equal_approx(area.size):
-		# Preserve the point under the cursor, including when just one axis hits its limit.
-		var anchor := (event.position - area.position) / area.size
-		_apply(Rect2(event.position - anchor * extent, extent))
-		_hover(event.position)
+	if not zoom(event.position, event.position, pow(WHEEL_STEP, steps)):
+		return false
+	_hover(event.position)
 	return true
 
 
-func _hover(point: Vector2) -> void:
+func zoom(previous: Vector2, center: Vector2, ratio: float) -> bool:
 	var area := bounds()
-	if not area.grow(HANDLE).has_point(point):
+	if not is_visible_in_tree() or not area.has_point(previous):
+		return false
+	var extent := (area.size * ratio).clamp(
+		size * SceneSettings.MIN_DISPLAY, size * SceneSettings.MAX_DISPLAY)
+	if not extent.is_equal_approx(area.size) or center != previous:
+		var anchor := (previous - area.position) / area.size
+		_apply(Rect2(center - anchor * extent, extent))
+	return true
+
+
+func _hover(point: Vector2, handle := HANDLE) -> void:
+	var area := bounds()
+	if not area.grow(handle).has_point(point):
 		mouse_default_cursor_shape = CURSOR_ARROW
 		_highlight(false)
 		return
 	_edge = Vector2.ZERO
 	for axis in 2:
-		if absf(point[axis] - area.position[axis]) <= HANDLE:
+		if absf(point[axis] - area.position[axis]) <= handle:
 			_edge[axis] = -1
-		elif absf(point[axis] - area.end[axis]) <= HANDLE:
+		elif absf(point[axis] - area.end[axis]) <= handle:
 			_edge[axis] = 1
 	_highlight(_edge != Vector2.ZERO)
 	if _edge.x and _edge.y:

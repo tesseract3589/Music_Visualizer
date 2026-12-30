@@ -3,6 +3,8 @@ extends Resource
 @export_group("공통")
 @export_multiline var close: String
 @export_multiline var back: String
+@export_multiline var close_touch: String
+@export_multiline var back_touch: String
 
 @export_group("상단 바")
 @export_multiline var scene: String
@@ -39,6 +41,23 @@ extends Resource
 @export_multiline var ui: String
 @export_multiline var theme: String
 @export_multiline var language: String
+
+@export_group("조작법")
+@export_multiline var hide_touch: String
+@export_multiline var play_touch: String
+@export_multiline var start_touch: String
+@export_multiline var controls_back: String
+@export_multiline var controls_back_touch: String
+@export_multiline var controls_bars: String
+@export_multiline var controls_bars_touch: String
+@export_multiline var controls_crop: String
+@export_multiline var controls_crop_touch: String
+@export_multiline var controls_offset: String
+@export_multiline var controls_offset_touch: String
+@export_multiline var photo_touch: String
+@export_multiline var audio_only_touch: String
+@export_multiline var apply_crop_touch: String
+@export_multiline var cancel_crop_touch: String
 
 @export_group("장면 설정")
 @export_multiline var visual: String

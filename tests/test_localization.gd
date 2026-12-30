@@ -72,6 +72,19 @@ func _select(code: String) -> void:
 	assert(gear.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER and gear.get_child_count() == 0)
 	assert(gear.accessibility_name == Texts.labels.settings and gear.tooltip_text == Texts.tooltips.settings)
 	assert(_button(bar._panel, Texts.labels.ui).tooltip_text == Texts.tooltips.ui)
+	var controls := _button(bar._panel, Texts.labels.controls)
+	assert(not bar._controls_open and controls.tooltip_text == Texts.tooltips.category)
+	controls.pressed.emit()
+	assert(bar._controls_open and bar._sections.get_child(-1).visible)
+	var help := PackedStringArray()
+	for hint: Label in bar._sections.get_child(-1).find_children("*", "Label", true, false):
+		help.append(hint.text)
+	for tip in [Texts.tooltips.hide, Texts.tooltips.start, Texts.tooltips.play, Texts.tooltips.controls_back,
+			Texts.tooltips.controls_crop, Texts.tooltips.controls_bars, Texts.tooltips.controls_offset]:
+		assert(tip in help)
+	assert(Texts.tooltips.hide_touch not in help and Texts.tooltips.controls_bars_touch not in help)
+	controls.pressed.emit()
+	assert(not bar._controls_open and not bar._sections.get_child(-1).visible)
 	var scene_tab := _button(bar._panel, Texts.labels.visual)
 	assert(scene_tab.tooltip_text == Texts.tooltips.visual)
 	scene_tab.pressed.emit()

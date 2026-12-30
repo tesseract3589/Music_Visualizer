@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Artwork = preload("res://artwork.gd")
+const MediaPath = preload("res://media_path.gd")
 
 enum Mode { AUTO, SINGLE, TRACK }
 enum EffectColorMode { TILE, CUSTOM }
@@ -414,7 +415,7 @@ func set_image(is_cover: bool, path: String, source: Image, crop: Rect2) -> bool
 	var image := Artwork.region(source, crop, is_cover)
 	if is_cover:
 		cover = ImageTexture.create_from_image(image)
-		cover_path = ProjectSettings.globalize_path(path)
+		cover_path = MediaPath.stored(path)
 		cover_crop = crop
 		return true
 	photo = ImageTexture.create_from_image(image)
@@ -426,7 +427,7 @@ func set_image(is_cover: bool, path: String, source: Image, crop: Rect2) -> bool
 			var sample := image.get_pixel(floori((x + 0.5) * image.get_width() / 8.0),
 				floori((y + 0.5) * image.get_height() / 8.0))
 			photo_luminance += sample.get_luminance() * sample.a / 64.0
-	photo_path = ProjectSettings.globalize_path(path)
+	photo_path = MediaPath.stored(path)
 	use_photo = true
 	return true
 

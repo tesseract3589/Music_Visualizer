@@ -25,7 +25,7 @@ const ICONS := {
 	"trash": '<path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7"/>',
 	"reset": '<path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/>',
 	"eye": '<path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-	"hidden": '<path d="m3 3 18 18M6 7q-2 1-4 5 5 8 13 7m4-3 3-4Q17 4 10 5"/>',
+	"hidden": '<path d="M3 3l18 18M6.5 6.5Q3.6 8.5 2 12q5.5 10 14.5 6M10 5.2Q17.5 4 22 12q-1.1 2.2-3 4M10 10a3 3 0 0 0 4 4"/>',
 }
 
 var fg: Color

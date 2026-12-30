@@ -3,13 +3,13 @@ extends Resource
 @export_group("창과 상단 바")
 ## 창에 표시되는 이름입니다. 프로젝트 이름과 사용자 설정 경로는 유지됩니다.
 @export var window_title: String
-## 상단 바 숨기기 버튼의 표시명입니다. 실제 단축키는 F1입니다.
-@export var hide_shortcut: String
+@export var hide_toolbar: String
 
 @export_group("공통 설정")
 ## 톱니바퀴 버튼의 접근성 이름입니다. 화면에는 아이콘만 표시합니다.
 @export var settings: String
 @export var ui: String
+@export var controls: String
 @export var visual: String
 @export var theme: String
 @export var language: String

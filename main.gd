@@ -9,6 +9,7 @@ const Preferences = preload("res://preferences.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const ScenePreset = preload("res://scene_preset.gd")
 const Artwork = preload("res://artwork.gd")
+const MediaPath = preload("res://media_path.gd")
 const MIDI_PATTERN := "*.mid, *.midi"
 
 @export var scene_types: Array[SceneType] = []
@@ -19,6 +20,7 @@ var roll
 @onready var playback := $Playback
 @onready var toolbar := $Toolbar
 var preferences := Preferences.new()
+var mobile := OS.has_feature("mobile")
 var _dialog: FileDialog
 var _save_dialog: FileDialog
 var _preset_dialog: FileDialog
@@ -36,7 +38,12 @@ var _save_timer := Timer.new()
 func _ready() -> void:
 	preferences.load_preferences()
 	Texts.select(preferences.language)
-	get_window().min_size = Vector2i(840, 480)
+	toolbar.mobile = mobile
+	if mobile:
+		get_viewport().size_changed.connect(_fit_mobile)
+		_fit_mobile()
+	else:
+		get_window().min_size = Vector2i(840, 480)
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.25
 	_save_timer.timeout.connect(_save_preferences)
@@ -68,6 +75,15 @@ func _ready() -> void:
 	_preset_dialog.use_native_dialog = true
 	_preset_dialog.file_selected.connect(_on_preset_selected)
 	add_child(_preset_dialog)
+	if OS.has_feature("ios"):
+		# iOS has no native Godot picker. Keep the embedded one in Documents.
+		var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+		if documents.is_empty() or not DirAccess.dir_exists_absolute(documents):
+			documents = OS.get_user_data_dir()
+		for dialog in [_dialog, _save_dialog, _preset_dialog]:
+			dialog.use_native_dialog = false
+			dialog.root_subfolder = documents
+			dialog.current_dir = documents
 	_refresh_window_text()
 	get_window().files_dropped.connect(_files_dropped)
 	var initial := scene_types[0]
@@ -77,6 +93,51 @@ func _ready() -> void:
 			break
 	switch_scene(initial)
 	_restore_files()
+
+
+func _fit_mobile() -> void:
+	var area := get_viewport_rect()
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var local := get_viewport().get_final_transform().affine_inverse() * safe
+	if area.intersects(local):
+		area = area.intersection(local)
+	toolbar.fit_mobile(area)
+	if roll and _current_scene.audio_only:
+		roll.preview_top = toolbar.position.y + toolbar.CONTENT_TOP * toolbar.scale.y
+		roll.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if not mobile or not is_node_ready():
+		return
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			toolbar.cancel_gestures()
+			playback.pause()
+			_save_timer.stop()
+			_save_preferences()
+		NOTIFICATION_APPLICATION_RESUMED:
+			_fit_mobile()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if not toolbar.visible:
+				toolbar.show()
+			elif toolbar.has_menu():
+				toolbar.go_back()
+			else:
+				get_tree().quit()
+
+
+func _input(event: InputEvent) -> void:
+	if toolbar.visible:
+		return
+	if event is InputEventScreenTouch and event.pressed:
+		toolbar.show()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			toolbar.show()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _refresh_window_text() -> void:
@@ -114,10 +175,12 @@ func switch_scene(scene: SceneType) -> void:
 	roll = scene.renderer.instantiate()
 	roll.prefs = preferences.scene
 	if scene.audio_only:
-		roll.preview_top = toolbar.CONTENT_TOP
+		roll.preview_top = toolbar.position.y + toolbar.CONTENT_TOP * toolbar.scale.y
+		roll.mobile = mobile
 		roll.layout_changed.connect(_settings_changed)
 		roll.layout_changed.connect(toolbar.refresh_display_settings)
 		toolbar.display_wheel.connect(roll.layout.zoom_with_wheel)
+		toolbar.display_pinch.connect(roll.layout.zoom)
 	add_child(roll)
 	move_child(roll, 0)
 	if song:
@@ -137,12 +200,12 @@ func _restore_files() -> void:
 	var midi := preferences.midi_path
 	var audio := preferences.audio_path
 	var missing := PackedStringArray()
-	if midi.is_empty() or not FileAccess.file_exists(midi) or not load_path("midi", midi):
+	if midi.is_empty() or not load_path("midi", midi):
 		if not midi.is_empty():
 			missing.append(messages.midi_name)
 		_show_preview()
 	if not audio.is_empty():
-		if FileAccess.file_exists(audio) and load_path("audio", audio):
+		if load_path("audio", audio):
 			if missing.is_empty():
 				playback.set_offset(preferences.audio_offset)
 		else:
@@ -217,13 +280,13 @@ func _set_song(song: Song, path: String, source: MidiReader = null) -> void:
 	_cancel_sync()
 	_alignment = null
 	_source = source
-	preferences.set_midi(ProjectSettings.globalize_path(path) if source else "")
+	preferences.set_midi(MediaPath.stored(path) if source else "")
 	_original = song if not path.is_empty() else null
 	toolbar.set_sync_status(false)
 	playback.set_duration(song.duration)
 	_update_playback_mode()
 	roll.set_song(song)
-	toolbar.set_song(song.tracks, path.get_file())
+	toolbar.set_song(song.tracks, MediaPath.filename(path))
 
 
 func _toggle_sync() -> void:
@@ -286,6 +349,7 @@ func _reset_sync() -> void:
 
 func _detach_audio() -> void:
 	_reset_sync()
+	MediaPath.set_retained(playback.audio_path, false)
 	playback.detach()
 	_update_playback_mode()
 	toolbar.refresh_file_label()
@@ -294,6 +358,7 @@ func _detach_audio() -> void:
 
 func _detach_midi() -> void:
 	var position: float = playback.audio_time
+	MediaPath.set_retained(preferences.midi_path, false)
 	_show_preview()
 	if playback.stream:
 		playback.seek_to(position)
@@ -308,19 +373,44 @@ func _exit_tree() -> void:
 		_save_preferences()
 
 
+func _choose_file(dialog: FileDialog, mime: String) -> void:
+	if not OS.has_feature("android"):
+		dialog.popup_centered_ratio(0.9 if mobile else 0.75)
+		return
+	# FileDialog can append an extension to an opaque save URI. Use the
+	# native result verbatim for both reads and writes.
+	var saving := dialog.file_mode == FileDialog.FILE_MODE_SAVE_FILE
+	var mode := DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+	var filter := dialog.filters[0]
+	var filters := PackedStringArray([filter.get_slice(";", 0) + ";" + filter.get_slice(";", 1) + ";" + mime])
+	var selected := func(ok: bool, paths: PackedStringArray, _filter: int):
+		if ok and not paths.is_empty():
+			dialog.file_selected.emit(paths[0])
+	var error := DisplayServer.file_dialog_show(dialog.title, "", dialog.current_file, false, mode, filters, selected)
+	if error != OK:
+		toolbar.show_error(messages.dialog_failed)
+
+
 func open_dialog(kind: String) -> void:
 	_file_kind = kind
 	_dialog.title = messages.get("open_" + kind)
 	_dialog.clear_filters()
+	var mime := ""
 	match kind:
 		"photo", "cover":
-			_dialog.add_filter("*." + ", *.".join(Artwork.EXTENSIONS), messages.image_filter)
+			var extensions := Artwork.MOBILE_EXTENSIONS if mobile else Artwork.EXTENSIONS
+			_dialog.add_filter("*." + ", *.".join(extensions), messages.image_filter)
+			mime = "image/png,image/jpeg,image/webp,image/bmp"
 		"audio":
-			_dialog.add_filter("*." + ", *.".join(AudioLoader.EXTENSIONS), messages.audio_formats)
+			var extensions := AudioLoader.MOBILE_EXTENSIONS if mobile else AudioLoader.EXTENSIONS
+			var formats := messages.audio_formats_mobile if mobile else messages.audio_formats
+			_dialog.add_filter("*." + ", *.".join(extensions), formats)
+			mime = "audio/mpeg,audio/wav,audio/x-wav,audio/ogg,application/ogg"
 		"midi":
 			_dialog.add_filter(MIDI_PATTERN, messages.midi_name)
+			mime = "audio/midi,audio/x-midi,application/octet-stream"
 	_dialog.current_file = ""
-	_dialog.popup_centered_ratio(0.75)
+	_choose_file(_dialog, mime)
 
 
 func _open_preset_dialog(saving: bool) -> void:
@@ -328,7 +418,7 @@ func _open_preset_dialog(saving: bool) -> void:
 	_preset_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
 	_preset_dialog.title = (messages.preset_save_title if saving else messages.preset_load_title).format(fields)
 	_preset_dialog.current_file = messages.preset_name.format(fields).validate_filename() + ".json" if saving else ""
-	_preset_dialog.popup_centered_ratio(0.75)
+	_choose_file(_preset_dialog, "application/json")
 
 
 func _on_preset_selected(path: String) -> void:
@@ -346,8 +436,10 @@ func _on_preset_selected(path: String) -> void:
 
 func _suggested_midi_path() -> String:
 	var folder := preferences.midi_path.get_base_dir()
-	var original := preferences.midi_path.get_file().get_basename()
+	var original := MediaPath.filename(preferences.midi_path).get_basename()
 	var stem := messages.synced_midi_name.format({"filename": original}).validate_filename()
+	if MediaPath.is_document(preferences.midi_path):
+		return stem + ".mid"
 	var path := folder.path_join(stem + ".mid")
 	var pattern := messages.numbered_midi_name
 	# A translation without the counter must still advance past existing files.
@@ -364,8 +456,11 @@ func _suggested_midi_path() -> String:
 func _open_save_dialog() -> void:
 	if not _alignment or not _source:
 		return
-	_save_dialog.current_path = _suggested_midi_path()
-	_save_dialog.popup_centered_ratio(0.75)
+	if mobile:
+		_save_dialog.current_file = _suggested_midi_path().get_file()
+	else:
+		_save_dialog.current_path = _suggested_midi_path()
+	_choose_file(_save_dialog, "audio/midi")
 
 
 func _on_save_selected(path: String) -> void:
@@ -381,8 +476,14 @@ func _on_save_selected(path: String) -> void:
 func _on_file_selected(path: String) -> void:
 	if _file_kind in ["photo", "cover"]:
 		toolbar.crop_image(_file_kind, path)
-	elif load_path(_file_kind, path) and not playback.audio_only and _original and playback.stream:
-		toolbar.show_files()
+		return
+	var previous: String = preferences.midi_path if _file_kind == "midi" else playback.audio_path
+	if load_path(_file_kind, path):
+		MediaPath.set_retained(path, true)
+		if previous != path:
+			MediaPath.set_retained(previous, false)
+		if not playback.audio_only and _original and playback.stream:
+			toolbar.show_files()
 
 
 func load_path(kind: String, path: String) -> bool:

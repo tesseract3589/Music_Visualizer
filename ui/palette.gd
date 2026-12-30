@@ -2,8 +2,9 @@ extends Control
 
 signal picked(value: Color)
 
-const SQUARE := 182.0
-const STRIP := 200.0
+var square_height := 182.0
+var _strip: float:
+	get: return square_height + 18.0
 var color := Color.WHITE
 var _hue := 0.0
 var _drag := ""
@@ -13,7 +14,8 @@ var _spectrum := GradientTexture2D.new()
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(280, 224)
+	custom_minimum_size = Vector2(280, _strip + 24)
+	get_window().focus_exited.connect(func(): _drag = "")
 	mouse_default_cursor_shape = CURSOR_CROSS
 	_white.gradient = Gradient.new()
 	_white.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
@@ -35,13 +37,13 @@ func set_color(value: Color) -> void:
 
 
 func _draw() -> void:
-	var square := Rect2(0, 0, size.x, SQUARE)
+	var square := Rect2(0, 0, size.x, square_height)
 	draw_rect(square, Color.from_hsv(_hue, 1, 1))
 	draw_texture_rect(_white, square, false)
 	draw_texture_rect(_black, square, false)
-	draw_texture_rect(_spectrum, Rect2(0, STRIP, size.x, 18), false)
-	_marker(Vector2(_hue * size.x, STRIP + 9), Color.from_hsv(_hue, 1, 1))
-	_marker(Vector2(color.s * size.x, (1 - color.v) * SQUARE), color)
+	draw_texture_rect(_spectrum, Rect2(0, _strip, size.x, 18), false)
+	_marker(Vector2(_hue * size.x, _strip + 9), Color.from_hsv(_hue, 1, 1))
+	_marker(Vector2(color.s * size.x, (1 - color.v) * square_height), color)
 
 
 func _marker(position: Vector2, value: Color) -> void:
@@ -55,7 +57,7 @@ func _gui_input(event: InputEvent) -> void:
 		if not event.pressed:
 			_drag = ""
 			return
-		_drag = "square" if event.position.y < SQUARE + 8 else "hue"
+		_drag = "square" if event.position.y < square_height + 8 else "hue"
 	if not _drag or not event is InputEventMouse:
 		return
 	var x := clampf(event.position.x / size.x, 0, 1)
@@ -63,7 +65,7 @@ func _gui_input(event: InputEvent) -> void:
 		_hue = x
 		color = Color.from_hsv(_hue, color.s, color.v)
 	else:
-		var y := clampf(event.position.y / SQUARE, 0, 1)
+		var y := clampf(event.position.y / square_height, 0, 1)
 		color = Color.from_hsv(_hue, x, 1 - y)
 	queue_redraw()
 	picked.emit(color)

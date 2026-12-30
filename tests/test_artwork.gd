@@ -212,8 +212,14 @@ func _run() -> void:
 	if DirAccess.dir_exists_absolute(Samples):
 		for file in DirAccess.get_files_at(Samples):
 			if file.get_extension().to_lower() in Artwork.EXTENSIONS:
-				var image := Artwork.read(Samples.path_join(file))
+				var path := Samples.path_join(file)
+				var image := Artwork.read(path)
 				assert(image and not image.is_empty(), file)
+				if file.get_extension() in Artwork.MOBILE_EXTENSIONS:
+					var format := Artwork.MediaPath.document_format(path)
+					assert(Artwork._read_document(path, format).get_size() == image.get_size())
+				else:
+					assert(not Artwork.read(path, true))
 				print(file, " ", image.get_size())
 	print("Artwork checks passed")
 	quit()
