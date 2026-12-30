@@ -28,9 +28,15 @@ Android와 iOS의 [모바일 검증 절차](mobile.md)를 참고합니다. 외�
 
 [파일 경로](../media_path.gd)는 Android 문서 URI를 그대로 보존합니다. 확장자를 알 수 없어도 파일 앞부분으로 형식을 선택합니다. [자르기](../ui/image_crop.gd)에서 한 손가락으로 선택 영역을 옮기고 두 손가락 간격으로 영역 크기를 바꿉니다. 두 손가락을 오므리면 선택 영역이 작아져 적용한 사진이 더 확대됩니다.
 
+## 릴리스 내보내기
+
+[프로젝트](../project.godot)의 `config/version`은 Windows 파일 버전과 Android 버전 이름에 함께 쓰입니다. [내보내기 프리셋](../export_presets.cfg)은 `Windows Desktop`과 `Android`입니다. 내보내기 전에 같은 버전의 Godot 템플릿을 설치하고 출력 폴더를 만듭니다. `build/`는 Git에서 제외됩니다.
+
+배포 시 [프로젝트 라이선스](../LICENSE)와 [폰트 라이선스](../assets/font/LICENSE)를 포함합니다. 사용한 Godot 버전의 [LICENSE.txt](https://github.com/godotengine/godot/blob/4.8-stable/LICENSE.txt)와 [COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt)를 각각 `build/licenses/Godot-LICENSE.txt`와 `build/licenses/Godot-COPYRIGHT.txt`로 준비합니다. Android 프리셋은 이 네 파일을 APK에 포함합니다. Windows ZIP에는 네 파일을 `licenses/`에 담습니다.
+
 ## Windows 빌드와 배포
 
-기본 Godot 에디터에서는 `tools/windows/`에 포함된 디코더를 바로 사용합니다. Windows 내보내기 시 [Windows Audio Decoder 플러그인](../addons/audio_decoder/plugin.gd)이 아래 네 파일을 앱 실행 파일 옆에 복사합니다. 배포할 때 함께 둡니다.
+기본 Godot 에디터에서는 `tools/windows/`에 포함된 디코더를 바로 사용합니다. `Windows Desktop` 프리셋은 x64 실행 파일에 프로젝트 데이터를 포함하며 [Windows Audio Decoder 플러그인](../addons/audio_decoder/plugin.gd)이 아래 네 파일을 실행 파일 옆에 복사합니다. 배포할 때는 이 파일들과 `licenses/` 폴더를 함께 압축합니다.
 
 - `DecodeAudio.exe`
 - `DecodeOpus.exe`

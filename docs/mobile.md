@@ -33,7 +33,9 @@ Godot 4.8에서 세 장면의 Mobile 렌더링과 터치 입력을 Windows에서
 
 - 제공자가 숫자 ID만 주면 표시명과 제안 파일명에 그 ID가 보일 수 있습니다. 제공자가 지속 권한을 지원하지 않거나 파일이 이동되면 다시 선택합니다. 프리셋은 원본 사진이나 접근 권한을 포함하지 않습니다. MIDI와 음원은 교체가 성공하거나 연결을 해제할 때 이전 URI의 지속 권한을 반환합니다. 사진은 다른 장면과 프리셋에서도 쓸 수 있어 유지합니다.
 - 보정 MIDI를 저장할 때는 선택기가 만든 빈 대상만 허용합니다. 길이를 읽지 못하는 제공자에서는 저장이 거절될 수 있습니다. JSON도 저장 후 다시 열고, 취소·저장 공간 부족·클라우드 오프라인 상태에서 원본이 유지되는지 확인합니다.
-- [Android 내보내기](https://docs.godotengine.org/en/4.8/tutorials/export/exporting_for_android.html)에 맞춰 Godot 버전과 일치하는 템플릿, OpenJDK 17, Android SDK를 준비합니다. 패키지 ID와 서명은 배포자가 정합니다. 내보낸 패키지에 개발용 샘플과 Windows 디코더가 없는지 확인합니다.
+- [Android 내보내기](https://docs.godotengine.org/en/4.8/tutorials/export/exporting_for_android.html)에 맞춰 Godot 버전과 일치하는 내보내기 템플릿과 Android 빌드 템플릿, OpenJDK 17, Android SDK를 준비합니다. [Android 프리셋](../export_presets.cfg)은 Gradle로 ARM64와 ARMv7용 APK 하나를 만듭니다. Godot 4.8의 `dataLib` 모듈이 Build Tools 35를 요청하면 해당 버전을 설치하거나 `android/build/dataLib/build.gradle`의 `android` 블록에서 `buildToolsVersion versions.buildTools`로 앱 모듈과 버전을 맞춥니다.
+- 업데이트할 때는 패키지 ID `io.github.tesseract3589.musicvisualizer`와 릴리스 서명 키를 유지하고 `version/code`를 올립니다. 키 저장소 경로, 별칭, 암호는 [Godot 환경 변수](https://docs.godotengine.org/en/4.8/classes/class_editorexportplatformandroid.html#class-editorexportplatformandroid-property-keystore-release) `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`, `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`로 전달할 수 있습니다. 키와 암호는 저장소와 배포본에서 제외합니다.
+- `apksigner verify --verbose --print-certs`로 서명과 인증서를, `aapt2 dump badging`으로 버전과 지원 아키텍처를 확인합니다. APK에 [배포용 라이선스](media.md#릴리스-내보내기)가 들어 있고 개발용 샘플과 Windows 디코더는 없는지 확인합니다.
 
 **iOS**에서는 Godot 4.8의 [네이티브 파일 선택기 지원 범위](https://docs.godotengine.org/en/4.8/classes/class_displayserver.html#class-displayserver-constant-feature-native-dialog-file)를 고려해 내장 파일 선택기를 앱의 Documents 폴더에서 엽니다. 경로를 얻지 못하면 앱 사용자 데이터 폴더를 사용합니다.
 
