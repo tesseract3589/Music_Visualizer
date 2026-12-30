@@ -3,7 +3,7 @@ extends RefCounted
 const SceneSettings = preload("res://scene_settings.gd")
 const SceneType = preload("res://resources/scene_type.gd")
 const FORMAT := "music_visualizer.scene_preset"
-const VERSION := 16
+const VERSION := 22
 const MAX_BYTES := 1024 * 1024
 
 const Texts = preload("res://resources/localization.gd")
@@ -13,14 +13,17 @@ var message := ""
 
 
 static func _keys(scene: SceneType) -> Array:
+	if scene.id == "noise_flow":
+		return SceneSettings.BACKGROUND_KEYS + ["muted"] + SceneSettings.FLOW_KEYS
 	return SceneSettings.COMMON_KEYS + (SceneSettings.AUDIO_KEYS if scene.audio_only else SceneSettings.MIDI_KEYS)
 
 
 func save_file(path: String, scene: SceneType, settings: SceneSettings) -> bool:
-	var values := {}
+	# Keep the required v22 field empty for older readers.
+	var values := {"expanded": {}}
 	for key in _keys(scene):
 		values[key] = _encode(key, settings.get(key))
-	if not settings.use_photo:
+	if values.has("photo_path") and not settings.use_photo:
 		values.photo_path = ""
 		values.photo_crop = _encode("photo_crop", SceneSettings.Artwork.FULL)
 	var data := {
@@ -62,6 +65,9 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	if not _number(data.get("version")) or data.version != floor(data.version) or data.version < 1 or data.version > VERSION:
 		message = messages.preset_version
 		return null
+	var legacy: bool = data.version < VERSION
+	if legacy and not data.get("scene_title") is String:
+		data.scene_title = ""
 	if not data.get("scene_id") is String or data.scene_id.is_empty() or not data.get("scene_title") is String:
 		return null
 	# Titles can change in the editor. Only the stable ID decides compatibility.
@@ -71,9 +77,16 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 		return null
 	message = messages.preset_settings_invalid
 	if not data.get("settings") is Dictionary:
+		if legacy:
+			message = messages.preset_loaded.format({"scene": scene.display_title})
+			return SceneSettings.new(scene.id)
 		return null
 	var values: Dictionary = data.settings
 	var keys := _keys(scene)
+	if values.has("expanded"):
+		if not legacy and _decode("expanded", values.expanded, {}, track_count) == null:
+			return null
+		values.erase("expanded")
 	# Version 1 predates the bar layout and shape controls.
 	if data.version == 1 and scene.audio_only:
 		for key in SceneSettings.SHAPE_KEYS:
@@ -114,33 +127,57 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 	if data.version < 16 and scene.audio_only:
 		keys.erase("show_inner_curve")
 		keys.erase("show_outer_curve")
-	if values.size() != keys.size():
+	if data.version < 17 and scene.audio_only:
+		keys.erase("curve_width")
+	if data.version < 19:
+		keys.erase("flow_attack_ms")
+		keys.erase("flow_release_ms")
+		keys.erase("flow_sensitivity")
+	if data.version < 20:
+		for key in SceneSettings.FLOW_PARTICLE_KEYS:
+			keys.erase(key)
+	if data.version < 22 and scene.id == "noise_flow":
+		for key in SceneSettings.BACKGROUND_KEYS:
+			keys.erase(key)
+	if not legacy and values.size() != keys.size():
 		return null
 
 	# Reuse the profile's limits on a separate object before touching the live scene.
-	var candidate := SceneSettings.new()
+	var candidate := SceneSettings.new(scene.id)
+	var defaults := SceneSettings.new(scene.id)
 	var config := ConfigFile.new()
 	for key in keys:
 		var value = _decode(key, values.get(key), candidate.get(key), track_count)
+		if data.version == 20 and key in ["flow_min_particles", "flow_max_particles"] and value is int:
+			value = mini(value, SceneSettings.MAX_FLOW_PARTICLES)
 		if value == null:
-			return null
+			if not legacy:
+				return null
+			value = defaults.get(key)
 		config.set_value("preset", key, value)
 	candidate.load_values(config, "preset")
 	for key in keys:
 		if candidate.get(key) != config.get_value("preset", key):
-			return null
+			if not legacy:
+				return null
+			candidate.set(key, defaults.get(key))
 	if data.version < 16 and scene.audio_only and candidate.bars_centered():
-		return null
+		candidate.bar_type = defaults.bar_type
 	if data.version < 3 and scene.audio_only:
-		if candidate.display_width > 1.0 or candidate.display_height > 1.0:
-			return null
+		if candidate.display_width > 1.0:
+			candidate.display_width = defaults.display_width
+		if candidate.display_height > 1.0:
+			candidate.display_height = defaults.display_height
 		candidate.upgrade_display_position()
 	message = messages.preset_loaded.format({"scene": scene.display_title})
+	var missing_photo := false
 	if candidate.use_photo:
 		var photo := candidate.photo_path.replace("\\", "/")
 		if not _local_image(photo) or not candidate.load_photo(photo, candidate.photo_crop):
 			candidate.use_photo = false
 			candidate.photo_path = ""
+			candidate.photo_crop = defaults.photo_crop
+			missing_photo = true
 			message = messages.preset_photo_missing
 	else:
 		candidate.photo_path = ""
@@ -148,8 +185,7 @@ func load_file(path: String, scene: SceneType, track_count: int) -> SceneSetting
 		var cover := candidate.cover_path.replace("\\", "/")
 		if not _local_image(cover) or not candidate.load_cover(cover, candidate.cover_crop):
 			candidate.clear_cover()
-			var missing_both: bool = values.use_photo and not candidate.use_photo
-			message = messages.preset_images_missing if missing_both else messages.preset_cover_missing
+			message = messages.preset_images_missing if missing_photo else messages.preset_cover_missing
 	return candidate
 
 
@@ -207,8 +243,8 @@ static func _decode(key: String, value, default_value, track_count: int):
 		return float(value) if _number(value) else null
 	if default_value is Color:
 		return _color(value)
-	if key == "colors":
-		if not value is Array:
+	if default_value is PackedColorArray:
+		if not value is Array or (key == "flow_palette" and value.is_empty()):
 			return null
 		var colors := PackedColorArray()
 		for entry in value:

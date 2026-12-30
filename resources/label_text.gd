@@ -22,6 +22,7 @@ extends Resource
 
 @export_group("배경 설정")
 @export var background: String
+@export var other_background: String
 @export var color: String
 @export var photo: String
 @export var cover_art: String
@@ -81,6 +82,21 @@ extends Resource
 @export var impact_attack_ms: String
 @export var impact_release_ms: String
 
+@export_group("노이즈 플로우")
+@export var flow_speed: String
+@export var flow_noise: String
+@export var flow_trail_ms: String
+@export var flow_attack_ms: String
+@export var flow_release_ms: String
+@export var flow_sensitivity: String
+@export var flow_min_particles: String
+@export var flow_max_particles: String
+@export var flow_palette: String
+@export var flow_gradient: String
+@export var flow_color_variation: String
+@export var flow_low_color: String
+@export var flow_high_color: String
+
 @export_group("막대 유형과 모양")
 @export var bar_type: String
 @export var bar_rotation: String
@@ -112,6 +128,9 @@ extends Resource
 @export var show_frequencies: String
 @export var show_reflection: String
 @export var show_curve: String
+@export var show_lower_curve: String
+@export var show_upper_curve: String
+@export var curve_width: String
 @export var show_inner_curve: String
 @export var show_outer_curve: String
 @export var curve_samples: String

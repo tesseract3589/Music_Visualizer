@@ -5,6 +5,7 @@ signal layout_changed
 const Song = preload("res://music/song.gd")
 const Playback = preload("res://music/playback.gd")
 const SceneSettings = preload("res://scene_settings.gd")
+const Background = preload("res://effects/background.gd")
 const Spectrum = preload("res://frequency_bars/spectrum.gd")
 const BarField = preload("res://frequency_bars/bar_field.gd")
 const DisplayLayout = preload("res://frequency_bars/display_layout.gd")
@@ -277,14 +278,9 @@ func _preview(x: float) -> float:
 
 
 func _draw_background(volume: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
-	var alpha := 1.0 - prefs.background_transparency
-	if prefs.use_photo and prefs.photo:
-		var image_size := prefs.photo.get_size()
-		var cover := image_size * maxf(size.x / image_size.x, size.y / image_size.y)
-		draw_texture_rect(prefs.photo, Rect2((size - cover) / 2.0, cover), false, Color(1, 1, 1, alpha))
-	else:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(prefs.background, alpha))
+	var has_photo := Background.draw(self, prefs)
+	if not has_photo:
+		var alpha := 1.0 - prefs.background_transparency
 		if not prefs.show_reflection or volume <= 0:
 			return
 		var glow_size := field.size * Vector2(1.45, 1.6)

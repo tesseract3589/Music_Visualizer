@@ -50,6 +50,8 @@ extends Resource
 @export_multiline var fall_speed: String
 @export_multiline var tile_opacity: String
 @export_multiline var background_opacity: String
+@export_multiline var other_background: String
+@export_multiline var use_background: String
 @export_multiline var show_guides: String
 @export_multiline var guide_color: String
 @export_multiline var guide_width: String
@@ -116,6 +118,28 @@ extends Resource
 @export_multiline var impact_attack_ms: String
 @export_multiline var impact_release_ms: String
 
+@export_group("노이즈 플로우")
+@export_multiline var flow_speed: String
+@export_multiline var flow_noise: String
+@export_multiline var flow_trail_ms: String
+@export_multiline var flow_attack_ms: String
+@export_multiline var flow_release_ms: String
+@export_multiline var flow_sensitivity: String
+@export_multiline var flow_min_particles: String
+@export_multiline var flow_max_particles: String
+@export_multiline var flow_color_mode: String
+@export_multiline var flow_palette: String
+@export_multiline var flow_gradient: String
+@export_multiline var flow_color_variation: String
+@export_multiline var flow_low_color: String
+@export_multiline var flow_high_color: String
+@export_multiline var flow_add_color: String
+@export_multiline var flow_edit_color: String
+@export_multiline var flow_remove_color: String
+@export_multiline var flow_last_color: String
+@export_multiline var flow_audio: String
+@export_multiline var detach_midi: String
+
 @export_group("막대 유형과 모양")
 @export_multiline var bar_type: String
 @export_multiline var bar_rotation: String
@@ -154,6 +178,9 @@ extends Resource
 @export_multiline var show_frequencies: String
 @export_multiline var show_reflection: String
 @export_multiline var show_curve: String
+@export_multiline var show_lower_curve: String
+@export_multiline var show_upper_curve: String
+@export_multiline var curve_width: String
 @export_multiline var show_inner_curve: String
 @export_multiline var show_outer_curve: String
 @export_multiline var curve_mode: String

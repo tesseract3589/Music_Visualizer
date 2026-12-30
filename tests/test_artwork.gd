@@ -66,6 +66,60 @@ func _open(tip: String, kind: String, path: String) -> void:
 	await _wait_for_image()
 
 
+func _background_option(index: int) -> Button:
+	return _button(bar.TIPS.use_background.format({"scene": app.scene_types[index].display_title}))
+
+
+func _check_other_backgrounds() -> void:
+	var source: Settings = bar.prefs
+	source.background_transparency = 0.35
+	var crop := source.photo_crop
+	var full_size := source.photo.get_size()
+	app.switch_scene(app.scene_types[0])
+	bar.prefs.background = Color.CORAL
+	bar.prefs.background_transparency = 0.2
+	app.switch_scene(app.scene_types[2])
+	var flow: Settings = bar.prefs
+	flow.flow_speed = 1.45
+	flow.expanded.background = true
+	bar._set_tab(1)
+	_button(bar.TIPS.other_background).pressed.emit()
+	assert(not _background_option(2) and _background_option(0))
+	var photo := _background_option(1)
+	while photo.disabled and photo.tooltip_text != bar.messages.photo_failed:
+		await process_frame
+	assert(not photo.disabled and not flow.use_photo)
+	await process_frame
+	await process_frame
+	var point := photo.global_position + Vector2(54, 40)
+	_mouse(point, MOUSE_BUTTON_LEFT, true)
+	_mouse(point, MOUSE_BUTTON_LEFT, false)
+	assert(bar._menu == "settings" and bar.prefs == flow and flow.flow_speed == 1.45)
+	assert(flow.use_photo and flow.photo.get_size() == full_size and full_size.x > 384)
+	assert(flow.photo_crop.is_equal_approx(crop) and flow.photo_path == source.photo_path)
+	assert(is_equal_approx(flow.photo_luminance, source.photo_luminance))
+	assert(is_equal_approx(flow.background_transparency, 0.35) and not flow.cover)
+	_button(bar.TIPS.other_background).pressed.emit()
+	_background_option(0).pressed.emit()
+	assert(not flow.use_photo and flow.background.is_equal_approx(Color.CORAL))
+	assert(is_equal_approx(flow.background_transparency, 0.2))
+	flow.background = Color.RED
+	app.switch_scene(app.scene_types[0])
+	assert(bar.prefs.background.is_equal_approx(Color.CORAL))
+	app.switch_scene(app.scene_types[1])
+	assert(bar.prefs.use_photo and bar.prefs.photo_crop.is_equal_approx(crop))
+	bar.prefs.photo_path = "res://.godot/missing_background.png"
+	app.switch_scene(app.scene_types[0])
+	bar.prefs.expanded.background = true
+	bar._set_tab(1)
+	_button(bar.TIPS.other_background).pressed.emit()
+	while not _button(bar.messages.photo_failed):
+		await process_frame
+	assert(_button(bar.messages.photo_failed).disabled and not _background_option(2).disabled)
+	bar.go_back()
+	assert(bar.prefs.background.is_equal_approx(Color.CORAL))
+
+
 func _run() -> void:
 	assert(ConfigFile.new().save(CONFIG) == OK)
 	var fixture := Image.create_empty(600, 300, false, Image.FORMAT_RGB8)
@@ -81,6 +135,7 @@ func _run() -> void:
 	app._dialog.use_native_dialog = false
 	bar = app.toolbar
 	var prefs: Settings = bar.prefs
+	prefs.expanded.bars = true
 	prefs.expanded.background = true
 	bar._set_tab(1)
 	assert(not _button(bar.TIPS.cover_art))
@@ -147,10 +202,12 @@ func _run() -> void:
 	assert(prefs.show_curve and prefs.show_inner_curve and not prefs.show_outer_curve)
 	assert(prefs.cover and prefs.photo and prefs.cover_crop.is_equal_approx(crop))
 	assert(prefs.photo_crop.is_equal_approx(wall_crop))
+	prefs.expanded.bars = true
 	bar._set_tab(1)
 	assert(_cover_slider().value == 72 and prefs.cover_size == 0.72)
 	_button(bar.TIPS.remove_cover).pressed.emit()
 	assert(not prefs.cover and not _cover_slider() and prefs.cover_path.is_empty() and prefs.photo and prefs.use_photo)
+	await _check_other_backgrounds()
 	app.free()
 	if DirAccess.dir_exists_absolute(Samples):
 		for file in DirAccess.get_files_at(Samples):

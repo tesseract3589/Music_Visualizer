@@ -7,7 +7,6 @@
 
 [sub_resource type="Resource" id="Tiles"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["tile_color", "fall_speed", "tile_transparency"])
 id = "tiles"
 title = "타일"
@@ -17,7 +16,6 @@ localized_titles = Dictionary[String, String]({
 
 [sub_resource type="Resource" id="TileShape"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["tile_width", "tile_shape", "tile_roundness", "tile_tail", "smoke_wavelength", "smoke_period_ms", "bolt_spacing", "bolt_variation", "bolt_period_ms", "bolt_async"])
 id = "tile_shape"
 title = "타일 모양"
@@ -36,7 +34,6 @@ localized_titles = Dictionary[String, String]({
 
 [sub_resource type="Resource" id="Keyboard"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["key_color", "key_brightness", "monochrome_strength", "key_depth", "show_octaves"])
 id = "keyboard"
 title = "건반"
@@ -66,7 +63,7 @@ localized_titles = Dictionary[String, String]({
 script = ExtResource("1")
 icon = ExtResource("4")
 renderer = ExtResource("3")
-categories = Array[ExtResource("2")]([SubResource("Tiles"), SubResource("TileShape"), SubResource("Tracks"), SubResource("Keyboard"), SubResource("DropEffects"), SubResource("Background")])
+categories = Array[ExtResource("2")]([SubResource("Background"), SubResource("Tiles"), SubResource("TileShape"), SubResource("Tracks"), SubResource("Keyboard"), SubResource("DropEffects")])
 id = "piano_drop"
 title = "피아노 드롭"
 localized_titles = Dictionary[String, String]({

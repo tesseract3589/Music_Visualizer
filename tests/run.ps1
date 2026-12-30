@@ -12,6 +12,7 @@ $groups = [ordered]@{
     settings    = @('scene_presets', 'session')
     piano       = @('piano_render', 'impact_light')
     bars        = @('frequency_bars', 'artwork', 'bar_render')
+    flow        = @('noise_flow')
     audio       = @('audio_formats')
     midi        = @('midi')
     sync        = @('auto_sync')
@@ -39,9 +40,9 @@ $project = Split-Path -Parent $PSScriptRoot
 foreach ($test in ($selected | Select-Object -Unique)) {
     $benchmark = $test -eq 'benchmark_piano_drop'
     $file = if ($benchmark) { "$test.gd" } else { "test_$test.gd" }
-    $frames = if ($benchmark) { 1600 } elseif ($test -in @('auto_sync', 'artwork')) { 1800 } else { 600 }
+    $frames = if ($benchmark) { 2000 } elseif ($test -in @('auto_sync', 'artwork')) { 1800 } else { 600 }
     $modes = @('headless')
-    if ($test -in @('piano_render', 'impact_light', 'bar_render', 'benchmark_piano_drop')) {
+    if ($test -in @('piano_render', 'impact_light', 'bar_render', 'noise_flow', 'benchmark_piano_drop')) {
         if ($Renderer -ne 'both') { $modes = @($Renderer) }
         elseif ($benchmark) { $modes = @('default') }
         else { $modes = @('default', 'compatibility') }
@@ -56,7 +57,7 @@ foreach ($test in ($selected | Select-Object -Unique)) {
         $code = $LASTEXITCODE
         $output | ForEach-Object { Write-Output "$_" }
         # Godot may return 0 after an assertion stops the script or --quit-after expires.
-        $marker = if ($benchmark) { 'Bars LIGHTNING async: frame' } else { 'checks passed|Audio filters passed' }
+        $marker = if ($benchmark) { 'Noise Flow dense: frame' } else { 'checks passed|Audio filters passed' }
         $log = $output -join "`n"
         if ($code -ne 0 -or $log -match 'ERROR:|Assertion failed' -or $log -notmatch $marker) {
             throw "Failed $file ($mode)"

@@ -104,6 +104,7 @@ func _run() -> void:
 	_select(true, PIANO)
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PIANO))
 	assert(data.scene_id == app.scene_types[0].id and data.version == Preset.VERSION)
+	assert(data.settings.expanded.is_empty())
 	assert(not data.settings.has("bar_count") and not data.settings.has("midi_path"))
 	assert(_notice(MSG.preset_saved.format({"scene": app.scene_types[0].title})))
 	bar._reset_scene_settings()
@@ -130,7 +131,7 @@ func _run() -> void:
 	assert(piano.spark_color_mode == Settings.EffectColorMode.CUSTOM and piano.spark_color == Color("e29c8b"))
 	assert(piano.impact_color_mode == Settings.EffectColorMode.CUSTOM and piano.impact_color == Color("6fcef5"))
 	assert(is_equal_approx(piano.spark_transparency, 0.37) and is_equal_approx(piano.impact_brightness, 1.45))
-	assert(piano.use_photo and piano.photo and piano.muted == {1: true} and piano.expanded.tracks)
+	assert(piano.use_photo and piano.photo and piano.muted == {1: true} and piano.expanded.is_empty())
 	assert(piano.photo.get_size() == Vector2(8, 6) and piano.photo_crop == Rect2(0.25, 0.25, 0.5, 0.5))
 	piano.guide_auto = true
 	assert(piano.guide_tint() == Color.BLACK)
@@ -277,7 +278,7 @@ func _run() -> void:
 	assert(bars.curve_color("curve_low_color") == Color("3b8959"))
 	assert(bars.curve_color("curve_high_color") == Color.MAGENTA)
 	assert(bars.bar_peak_height == 0.0 and bars.bar_root == 0 and is_equal_approx(bars.curve_peak_height, 0.61))
-	assert(is_equal_approx(bars.display_x, 0.63) and bars.expanded.curve)
+	assert(is_equal_approx(bars.display_x, 0.63) and bars.expanded.is_empty())
 	assert(bars.display_width == 3.0 and is_equal_approx(bars.display_height, 1.95))
 	assert(bars.cover and bars.cover_crop == crop and bars.cover.get_width() == 8)
 	assert(is_equal_approx(bars.cover_size, 0.73))
@@ -294,9 +295,103 @@ func _run() -> void:
 	_select(false, EDITED)
 	assert(not bar.prefs.use_photo and not bar.prefs.photo and bar.prefs.fall_speed == 2.5)
 	assert(_notice(MSG.preset_photo_missing))
+	_check_flow_preset()
 	app.free()
 	print("Scene preset checks passed")
 	quit()
+
+
+func _check_flow_preset() -> void:
+	var scene = app.scene_types[2]
+	app.switch_scene(scene)
+	var flow: Settings = bar.prefs
+	flow.flow_speed = 1.35
+	flow.flow_noise = 0.4
+	flow.flow_trail_ms = 725
+	flow.flow_attack_ms = 70
+	flow.flow_release_ms = 550
+	flow.flow_sensitivity = 0.7
+	flow.flow_min_particles = 37
+	flow.flow_max_particles = 91
+	flow.flow_color_mode = Settings.FlowColorMode.GRADIENT
+	flow.flow_color_variation = 0.21
+	flow.flow_palette = PackedColorArray([Color.RED, Color.GREEN])
+	flow.flow_low_color = Color.BLUE
+	flow.flow_high_color = Color.GOLD
+	flow.muted[1] = true
+	flow.background = Color.MAROON
+	flow.background_transparency = 0.4
+	assert(flow.load_photo(PHOTO, Rect2(0.25, 0.25, 0.5, 0.5)))
+	bar._set_tab(1)
+	_select(true, EDITED)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(EDITED))
+	assert(data.scene_id == "noise_flow" and data.version == Preset.VERSION)
+	assert(data.settings.size() == Settings.FLOW_KEYS.size() + Settings.BACKGROUND_KEYS.size() + 2)
+	assert(data.settings.has_all(Settings.BACKGROUND_KEYS) and not data.settings.has("bolt_spacing"))
+	assert(not Preset.new().load_file(EDITED, app.scene_types[0], 2))
+	bar._reset_scene_settings()
+	assert(not flow.use_photo and not flow.photo and flow.background == Color("060718"))
+	assert(flow.background_transparency == 0.0)
+	assert(flow.flow_speed == 1.0 and flow.flow_noise == 0.65 and flow.flow_trail_ms == 1500)
+	assert(flow.flow_attack_ms == 20 and flow.flow_release_ms == 200)
+	assert(flow.flow_sensitivity == 0.5)
+	assert(flow.flow_min_particles == 24 and flow.flow_max_particles == 96)
+	assert(flow.flow_color_mode == Settings.FlowColorMode.PALETTE and flow.flow_palette.size() == 3)
+	_select(false, EDITED)
+	assert(flow.flow_speed == 1.35 and flow.flow_noise == 0.4 and flow.flow_trail_ms == 725)
+	assert(flow.flow_attack_ms == 70 and flow.flow_release_ms == 550)
+	assert(is_equal_approx(flow.flow_sensitivity, 0.7))
+	assert(flow.flow_min_particles == 37 and flow.flow_max_particles == 91)
+	assert(flow.flow_color_mode == Settings.FlowColorMode.GRADIENT and flow.flow_color_variation == 0.21)
+	assert(flow.flow_palette == PackedColorArray([Color.RED, Color.GREEN]))
+	assert(flow.flow_low_color == Color.BLUE and flow.flow_high_color == Color.GOLD)
+	assert(flow.muted.has(1))
+	assert(flow.background == Color.MAROON and flow.background_transparency == 0.4)
+	assert(flow.use_photo and flow.photo.get_size() == Vector2(8, 6))
+	assert(flow.photo_crop == Rect2(0.25, 0.25, 0.5, 0.5))
+	var legacy := data.duplicate(true)
+	legacy.version = 21
+	for key in Settings.BACKGROUND_KEYS:
+		legacy.settings.erase(key)
+	_write(JSON.stringify(legacy))
+	var old_flow := Preset.new().load_file(EDITED, scene, 2)
+	assert(old_flow.background == Color("060718") and not old_flow.use_photo)
+	assert(old_flow.flow_speed == 1.35 and old_flow.flow_palette == flow.flow_palette)
+	legacy.version = 20
+	legacy.settings.flow_max_particles = 192
+	_write(JSON.stringify(legacy))
+	var capped := Preset.new().load_file(EDITED, scene, 2)
+	assert(capped.flow_min_particles == 37 and capped.flow_max_particles == 100)
+	assert(capped.flow_palette == flow.flow_palette and capped.flow_speed == 1.35)
+	legacy.settings.flow_min_particles = 150
+	_write(JSON.stringify(legacy))
+	capped = Preset.new().load_file(EDITED, scene, 2)
+	assert(capped.flow_min_particles == 100 and capped.flow_max_particles == 100)
+	legacy.version = 19
+	for key in Settings.FLOW_PARTICLE_KEYS:
+		legacy.settings.erase(key)
+	_write(JSON.stringify(legacy))
+	var previous := Preset.new().load_file(EDITED, scene, 2)
+	assert(previous.flow_min_particles == 24 and previous.flow_max_particles == 96)
+	assert(previous.flow_palette == Settings.new().flow_palette and previous.flow_attack_ms == 70)
+	legacy.version = 18
+	legacy.settings.erase("flow_attack_ms")
+	legacy.settings.erase("flow_release_ms")
+	legacy.settings.erase("flow_sensitivity")
+	_write(JSON.stringify(legacy))
+	var restored := Preset.new().load_file(EDITED, scene, 2)
+	assert(restored.flow_attack_ms == 20 and restored.flow_release_ms == 200 and restored.flow_trail_ms == 725)
+	assert(restored.flow_sensitivity == 0.5)
+	for change in [{"background_transparency": 1.1}, {"photo_crop": [0, 0, 0, 0]},
+			{"flow_speed": 2.1}, {"flow_noise": -0.1}, {"flow_trail_ms": 2401},
+			{"flow_attack_ms": -1}, {"flow_release_ms": 3001}, {"flow_sensitivity": 1.01},
+			{"flow_min_particles": 0}, {"flow_max_particles": Settings.MAX_FLOW_PARTICLES + 1},
+			{"flow_min_particles": 92}, {"flow_color_mode": 2}, {"flow_palette": []},
+			{"flow_palette": [[0, 1, 2, 1]]}, {"flow_high_color": [0, 0, 2, 1]}, {"flow_color_variation": -0.1}]:
+		var invalid := data.duplicate(true)
+		invalid.settings.merge(change, true)
+		_write(JSON.stringify(invalid))
+		assert(not Preset.new().load_file(EDITED, scene, 2))
 
 
 func _write(content: String) -> void:
@@ -319,14 +414,42 @@ func _check_invalid_files() -> void:
 	var centered := preset.load_file(BARS, app.scene_types[1], 2)
 	for layout in [Settings.BarType.LINEAR_CENTERED, Settings.BarType.CIRCULAR_CENTERED]:
 		centered.bar_type = layout
+		centered.curve_width = 10
 		centered.show_inner_curve = centered.bars_circular()
 		centered.show_outer_curve = not centered.show_inner_curve
 		assert(preset.save_file(EDITED, app.scene_types[1], centered))
 		var loaded := preset.load_file(EDITED, app.scene_types[1], 2)
 		assert(loaded and loaded.bar_type == layout and loaded.bar_inverted)
+		assert(loaded.curve_width == 10)
 		assert(loaded.show_inner_curve == centered.show_inner_curve and loaded.show_outer_curve == centered.show_outer_curve)
 		assert(loaded.cover and loaded.cover_crop == prefs.cover_crop and is_equal_approx(loaded.cover_size, 0.73))
 	var legacy := original.duplicate(true)
+	legacy.version = 17
+	legacy.settings.curve_width = 11
+	_write(JSON.stringify(legacy))
+	var v17 := preset.load_file(EDITED, app.scene_types[1], 2)
+	assert(v17 and v17.curve_width == 2 and v17.bar_count == 123)
+	legacy.version = 16
+	legacy.settings.erase("curve_width")
+	var damaged := legacy.duplicate(true)
+	damaged.settings.erase("show_outer_curve")
+	damaged.settings.erase("use_photo")
+	damaged.settings.bar_width = 12
+	damaged.settings.bar_color = "bad"
+	damaged.settings.cover_path = missing.settings.cover_path
+	damaged.settings.obsolete = true
+	_write(JSON.stringify(damaged))
+	var recovered := preset.load_file(EDITED, app.scene_types[1], 2)
+	var defaults := Settings.new()
+	assert(recovered and recovered.curve_width == 2 and recovered.show_outer_curve and recovered.bar_count == 123)
+	assert(recovered.bar_width == defaults.bar_width and recovered.bar_color == defaults.bar_color)
+	assert(not recovered.cover and preset.message == MSG.preset_cover_missing)
+	damaged.erase("settings")
+	damaged.erase("scene_title")
+	_write(JSON.stringify(damaged))
+	var empty := preset.load_file(EDITED, app.scene_types[1], 2)
+	assert(empty and empty.bar_count == defaults.bar_count and empty.curve_width == defaults.curve_width)
+	assert(not preset.load_file(EDITED, app.scene_types[0], 2))
 	legacy.version = 15
 	legacy.settings.erase("show_inner_curve")
 	legacy.settings.erase("show_outer_curve")
@@ -335,7 +458,7 @@ func _check_invalid_files() -> void:
 	assert(v15 and v15.bar_type == Settings.BarType.CIRCULAR and v15.show_inner_curve and v15.show_outer_curve)
 	legacy.settings.bar_type = Settings.BarType.LINEAR_CENTERED
 	_write(JSON.stringify(legacy))
-	assert(not preset.load_file(EDITED, app.scene_types[1], 2))
+	assert(preset.load_file(EDITED, app.scene_types[1], 2).bar_type == defaults.bar_type)
 	legacy.settings.bar_type = Settings.BarType.CIRCULAR
 	legacy.settings.erase("cover_size")
 	legacy.version = 14
@@ -382,7 +505,7 @@ func _check_invalid_files() -> void:
 	_select(false, EDITED)
 	assert(prefs.bar_count == 75, "Matching titles or audio modes must not bypass the ID check")
 	for change in [{"bar_count": 201}, {"curve_mode": 4}, {"curve_samples": 2.4},
-			{"cover_size": -0.01}, {"cover_size": 1.01},
+			{"cover_size": -0.01}, {"cover_size": 1.01}, {"curve_width": 0}, {"curve_width": 11},
 			{"cover_crop": [0, 0, 0.7, 1.1]}, {"photo_crop": [0.8, 0, 0.5, 0.5]}, {"cover_crop": [0, 1, 0, 0]},
 			{"bar_width": 1.1}, {"bar_shape": 5}, {"bolt_spacing": 0}, {"bar_rotation": -30}, {"bar_type": 4},
 			{"bar_low_color": [1, 2, 3]}, {"curve_overrides": {"unknown": [1, 0, 0, 1]}},

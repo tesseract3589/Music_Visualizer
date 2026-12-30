@@ -69,6 +69,7 @@ func _run() -> void:
 	app._dialog.hide()
 	assert(messages.midi_name in app._dialog.filters[0])
 	_check_filenames(app, messages)
+	bar.prefs.expanded.tiles = true
 	bar._set_tab(1)
 	assert(bar._settings_scroll.get_parent().get_child(-1).text == labels.reset_scene)
 	assert(_has_text(bar._sections, "Label", "x1,0"))
@@ -97,6 +98,7 @@ func _run() -> void:
 	assert(bar._panel.find_children("*", "Label", true, false)[0].text == messages.midi_invalid)
 	app.switch_scene(app.scene_types[1])
 	assert(app.roll._frequency_text(50) == "Hz 50" and app.roll._frequency_text(2000) == "kHz 2")
+	bar.prefs.expanded.bars = true
 	bar._set_tab(1)
 	assert(_has_text(bar._sections, "Label", "px 6"))
 	bar.prefs.bar_root = 20

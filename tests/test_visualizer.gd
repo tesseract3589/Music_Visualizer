@@ -37,6 +37,7 @@ func _run() -> void:
 	await process_frame
 	assert(app.roll._keys.size() == 88)
 	assert(not player.stream)
+	_check_category_defaults()
 	_check_key_motion()
 	_key(KEY_F1)
 	assert(not bar.visible)
@@ -71,6 +72,28 @@ func _run() -> void:
 	await create_timer(0.15).timeout
 	print("Visualizer checks passed")
 	quit()
+
+
+func _check_category_defaults() -> void:
+	for scene in app.scene_types:
+		app.switch_scene(scene)
+		bar._set_tab(1)
+		assert(scene.categories[0].id == "background")
+		assert(bar._sections.get_child(0).text == scene.categories[0].display_title)
+		for index in scene.categories.size():
+			assert(not bar._sections.get_child(2 * index + 1).visible)
+		bar._sections.get_child(0).pressed.emit()
+		assert(bar._sections.get_child(1).visible)
+		bar.close_menu()
+	for scene in app.scene_types:
+		app.switch_scene(scene)
+		bar._set_tab(1)
+		assert(bar._sections.get_child(1).visible)
+		bar._sections.get_child(0).pressed.emit()
+		bar.close_menu()
+	app.switch_scene(app.scene_types[0])
+	bar._set_tab(0)
+	bar.close_menu()
 
 
 func _check_scene_reset() -> void:
@@ -112,6 +135,7 @@ func _check_scene_reset() -> void:
 		assert(_find_button(bar.captions.reset_scene).get_global_rect().end.y <= bar.size.y)
 		assert(footer.position.y >= bar._settings_scroll.get_global_rect().end.y)
 		assert(bar.prefs == prefs and app.roll.prefs == prefs and not prefs.photo)
+		assert(prefs.expanded.is_empty())
 		for key in SceneSettings.SAVED_KEYS:
 			assert(prefs.get(key) == defaults.get(key), key)
 		assert(app.preferences.light == theme_light and app.roll.song == song)
@@ -193,6 +217,9 @@ func _check_menus() -> void:
 	await _click(_find_button(bar.captions.light))
 	assert(app.preferences.light)
 	await _click(_find_button(bar.captions.visual))
+	await _click(_category_button("keyboard"))
+	await _click(_category_button("tiles"))
+	await _click(_category_button("tile_shape"))
 	await _check_tile_width()
 	var speed := _find_slider(bar.TIPS.fall_speed)
 	var opacity := _find_slider(bar.TIPS.tile_opacity)
@@ -236,9 +263,7 @@ func _check_menus() -> void:
 	await _check_drop_effects()
 	bar._settings_scroll.scroll_vertical = 0
 	await _click(_category_button("tracks"))
-	bar._settings_scroll.scroll_vertical = 10000
 	await _click(_category_button("background"))
-	bar._settings_scroll.scroll_vertical = 10000
 	var background := _find_slider(bar.TIPS.background_opacity)
 	background.value = 47
 	await _reset_slider(background, bar.formats.percent_text(0))

@@ -3,6 +3,7 @@ extends SceneTree
 ## Run with --resolution 1280x720 --disable-vsync. No user files or audio.
 const Piano = preload("res://piano_drop/piano_drop.tscn")
 const Bars = preload("res://frequency_bars/frequency_bars.tscn")
+const Flow = preload("res://noise_flow/noise_flow.tscn")
 const Playback = preload("res://music/playback.gd")
 const Song = preload("res://music/song.gd")
 const Settings = preload("res://scene_settings.gd")
@@ -58,6 +59,12 @@ func _run() -> void:
 	roll.prefs.bolt_async = true
 	await _sample("Bars LIGHTNING async", null, 0.0, player)
 	player.free()
+	roll.free()
+	roll = Flow.instantiate()
+	roll.prefs = Settings.new()
+	root.add_child(roll)
+	await _sample("Noise Flow preview", preview, 3.0)
+	await _sample("Noise Flow dense", dense, 80.0)
 	quit()
 
 

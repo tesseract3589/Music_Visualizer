@@ -49,6 +49,7 @@ func _ready() -> void:
 	toolbar.save_requested.connect(_open_save_dialog)
 	toolbar.preset_requested.connect(_open_preset_dialog)
 	toolbar.detach_requested.connect(_detach_audio)
+	toolbar.detach_midi_requested.connect(_detach_midi)
 	toolbar.updated.connect(_settings_changed)
 	_dialog = FileDialog.new()
 	_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -109,7 +110,7 @@ func switch_scene(scene: SceneType) -> void:
 		roll.queue_free()
 	preferences.select_scene(scene.id)
 	_current_scene = scene
-	playback.set_audio_only(scene.audio_only)
+	_update_playback_mode()
 	roll = scene.renderer.instantiate()
 	roll.prefs = preferences.scene
 	if scene.audio_only:
@@ -121,9 +122,15 @@ func switch_scene(scene: SceneType) -> void:
 	move_child(roll, 0)
 	if song:
 		roll.set_song(song)
-		roll.time = playback.audio_time if scene.audio_only else playback.midi_time
+		roll.time = playback.audio_time if playback.audio_only else playback.midi_time
 		_save_timer.start()
 	toolbar.set_scene_type(scene)
+
+
+func _update_playback_mode() -> void:
+	# A hybrid scene follows the recording only while it has no real score.
+	var beats: bool = _current_scene.detect_beats and _original == null and playback.stream != null
+	playback.set_audio_only(_current_scene.audio_only or beats)
 
 
 func _restore_files() -> void:
@@ -169,13 +176,17 @@ func _process(delta: float) -> void:
 	if _job:
 		_poll_sync()
 	playback.advance(delta)
-	if playback.audio_only:
+	if _current_scene.audio_only:
 		roll.update_audio(playback, toolbar.visible, delta)
-	elif roll.time != playback.midi_time:
-		roll.time = playback.midi_time
-		roll.queue_redraw()
-	elif playback.time >= playback.duration and roll.has_method("finish_effects"):
-		roll.finish_effects(delta)
+	else:
+		var position: float = playback.audio_time if playback.audio_only else playback.midi_time
+		if roll.time != position:
+			roll.time = position
+			roll.queue_redraw()
+		elif playback.time >= playback.duration and roll.has_method("finish_effects"):
+			roll.finish_effects(delta)
+		if roll.has_method("update_audio_level"):
+			roll.update_audio_level(playback.stream, playback.audio_time, playback.audio_only)
 	if toolbar.visible:
 		toolbar.refresh_playback()
 
@@ -210,6 +221,7 @@ func _set_song(song: Song, path: String, source: MidiReader = null) -> void:
 	_original = song if not path.is_empty() else null
 	toolbar.set_sync_status(false)
 	playback.set_duration(song.duration)
+	_update_playback_mode()
 	roll.set_song(song)
 	toolbar.set_song(song.tracks, path.get_file())
 
@@ -275,7 +287,16 @@ func _reset_sync() -> void:
 func _detach_audio() -> void:
 	_reset_sync()
 	playback.detach()
+	_update_playback_mode()
 	toolbar.refresh_file_label()
+	_save_timer.start()
+
+
+func _detach_midi() -> void:
+	var position: float = playback.audio_time
+	_show_preview()
+	if playback.stream:
+		playback.seek_to(position)
 	_save_timer.start()
 
 
@@ -378,6 +399,9 @@ func load_path(kind: String, path: String) -> bool:
 				toolbar.show_error(messages.audio_failed)
 				return false
 			_reset_sync()
+			_update_playback_mode()
+			if _current_scene.detect_beats and playback.audio_only:
+				playback.seek_to(0.0)
 			toolbar.close_menu()
 			toolbar.refresh_file_label()
 		"photo":
@@ -399,12 +423,12 @@ func _files_dropped(paths: PackedStringArray) -> void:
 		var extension := path.get_extension().to_lower()
 		match extension:
 			"mid", "midi":
-				if not playback.audio_only:
+				if not _current_scene.audio_only:
 					load_path("midi", path)
 			_ when extension in AudioLoader.EXTENSIONS:
 				load_path("audio", path)
 			_ when extension in Artwork.EXTENSIONS:
 				photo = path
-	if photo:
+	if photo and _current_scene.has_setting("background"):
 		toolbar.show()
 		toolbar.crop_image("photo", photo)

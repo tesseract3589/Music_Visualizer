@@ -109,6 +109,20 @@ func _run() -> void:
 	image = await _frame()
 	assert(_lit(image, 0.075, 200 * 0.15625))
 	assert(not _lit(image, 0.075, 200 * 0.25))
+	# A saturated curve must fade to the background without a contrasting outline.
+	prefs.curve_overrides.curve_color = Color.RED
+	for width in [2, 8, 10]:
+		prefs.curve_width = width
+		field.configure(AREA, prefs)
+		field.set_curve(prefs, Vector2(60, 60), 1.0)
+		image = await _frame()
+		var center := Vector2i(field.point(0.5, 60))
+		for y in range(-12, 12):
+			var ink := image.get_pixelv(center + Vector2i(0, y))
+			assert(ink.g < 0.01 and ink.b < 0.01)
+			assert((ink.r > 0.5) == (absf(y + 0.5) < width * 0.5))
+	prefs.curve_width = 2
+	prefs.curve_overrides.curve_color = Color.WHITE
 	prefs.bar_type = Settings.BarType.CIRCULAR
 	for angle in [0, 65, 180, 270]:
 		prefs.bar_rotation = angle

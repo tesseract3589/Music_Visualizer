@@ -6,6 +6,8 @@
 script = ExtResource("1")
 close = "Close (Esc)"
 back = "Back (Esc)"
+other_background = "Preview backgrounds from other scenes and copy one to this scene."
+use_background = "Apply the background and transparency from {scene} to this scene."
 scene = "Choose a scene"
 file = "Choose a MIDI file and the recording to play with it."
 settings = "Change the language, theme and scene appearance."
@@ -15,7 +17,7 @@ play = "Play or pause (Space)"
 seek = "Drag to seek."
 selected_file = "{filename}
 {hint}"
-midi = "MIDI controls the tiles and keys only."
+midi = "MIDI notes drive the visuals. Choose a recording to hear the music."
 audio = "Choose a recording to play with the MIDI file.
 {formats}"
 audio_only = "Choose a recording to visualize or drop it onto the window.
@@ -27,7 +29,7 @@ This resets the audio offset to zero and keeps the original file intact."
 cancel_sync = "Cancel analysis and keep the current timing."
 undo_sync = "Restore the original MIDI timing and the previous audio offset."
 offset = "Adjust the audio start time.
-Negative values delay the tiles. Positive values delay the audio."
+Negative values delay the MIDI. Positive values delay the audio."
 edit_offset = "Enter a time in seconds and press Enter. Values are rounded to the nearest millisecond."
 nudge = "Click to add the amount shown. Right-click to subtract it."
 reset = "Reset the audio offset to zero."
@@ -80,8 +82,8 @@ smoke_wavelength = "The distance between waves along the tail. Increase it for l
 smoke_period_ms = "Time for one wave cycle. Shorter periods make the tail move faster."
 lightning_tail = "A zigzag tail that narrows toward the top and changes shape during playback."
 track_name = "{name}"
-tracks = "Only tracks with notes appear here. Set the color and visibility of each port and channel separately."
-toggle_track = "Show or hide this track’s tiles and key highlights.
+tracks = "Only tracks with notes appear here. Show or hide each port and channel separately."
+toggle_track = "Show or hide this track in the scene.
 The recording is unaffected."
 all_tracks = "Show all tracks again."
 track_swatch = "Choosing a color switches the tiles to By Track mode."
@@ -108,6 +110,33 @@ impact_width = "How far the glow spreads to either side. 100% is the default wid
 impact_height = "How far the glow reaches above a key. 100% is the default height. 0% turns the glow off."
 impact_attack_ms = "Time for the glow to reach full brightness after impact. Set to 0 ms for an instant glow."
 impact_release_ms = "Time for the glow to fade after key release. Set to 0 ms to turn it off immediately."
+flow_speed = "Adjust the speed of particles bursting from random positions."
+flow_noise = "Increase the strength of the swirls that bend the particle paths."
+flow_trail_ms = "How long each trail lingers. Set to 0 ms to show only the particles."
+flow_attack_ms = "How long particle heads take to brighten on a beat or note.
+Set to 0 ms for an instant response. Trails are unaffected."
+flow_release_ms = "How long particle heads take to dim after reaching peak brightness.
+Set to 0 ms for an instant response. Trails are unaffected."
+flow_sensitivity = "Raise the sensitivity to include softer beats.
+Even at 0%, the strongest beat in each section still triggers a burst."
+flow_min_particles = "Particle count for the softest beat or note.
+Dense passages may use fewer particles to fit all bursts on screen."
+flow_max_particles = "Number of particles released by the strongest beat or MIDI note."
+flow_color_mode = "Choose how each burst gets its color."
+flow_palette = "Pick a random color from the palette for each burst."
+flow_gradient = "Blend two colors according to beat strength or MIDI velocity. Color variation is disabled."
+flow_color_variation = "Randomly vary the red, green and blue channels of each particle.
+Set to 0% to keep the selected color unchanged."
+flow_low_color = "Choose the color of the softest beat or MIDI note."
+flow_high_color = "Choose the color of the strongest beat or MIDI note."
+flow_add_color = "Add a color to the palette."
+flow_edit_color = "Edit color {number} in the palette."
+flow_remove_color = "Remove color {number} from the palette."
+flow_last_color = "Keep at least one color in the palette."
+flow_audio = "MIDI notes trigger bursts. With audio alone, beats trigger them.
+Beat strength controls the glow. With MIDI alone, velocity controls it."
+detach_midi = "Detach the MIDI file from all scenes.
+If a recording is attached, its beats will trigger bursts."
 bar_type = "Arrange frequency bands on a line or around a circle."
 bar_rotation = "Rotate the bars and curve clockwise around the center.
 At 0°, 20 Hz and 20 kHz meet at the bottom of the circle."
@@ -153,11 +182,12 @@ Outward bars reflect on the cover without adding glow to it.
 Centered layouts show only the glow on solid backgrounds.
 Silent bands keep only the base, with no reflection."
 show_curve = "Connect the bar tips with a Bézier curve.
-In centered layouts, toggle the lower and upper curves separately."
-show_inner_curve = "In a linear layout, connect the lower bar tips before rotation.
-In a circular layout, connect the tips inside the ring."
-show_outer_curve = "In a linear layout, connect the upper bar tips before rotation.
-In a circular layout, connect the tips outside the ring."
+In centered layouts, toggle each side separately."
+show_lower_curve = "Connect the lower bar tips as seen before rotation."
+show_upper_curve = "Connect the upper bar tips as seen before rotation."
+show_inner_curve = "Connect the bar tips inside the ring."
+show_outer_curve = "Connect the bar tips outside the ring."
+curve_width = "Adjust the curve width in pixels."
 curve_mode = "Choose how the curve responds to volume independently of the bars."
 curve_global = "The whole curve changes color based on overall volume."
 curve_per_band = "Curve colors follow individual frequency bands and blend smoothly between bars."

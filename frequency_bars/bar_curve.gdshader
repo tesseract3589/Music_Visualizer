@@ -12,7 +12,6 @@ uniform float pitch;
 uniform vec2 heights;
 uniform vec4 low_color;
 uniform vec4 high_color;
-uniform vec4 edge_color;
 uniform float half_stroke;
 uniform float half_step;
 
@@ -51,7 +50,7 @@ void vertex() {
 
 	// Offset the two sides along the normal to keep a constant line width.
 	pixel = 1.0 / length(CANVAS_MATRIX[0].xy);
-	offset = sign(VERTEX.y) * (half_stroke + 1.0 + pixel);
+	offset = sign(VERTEX.y) * (half_stroke + pixel);
 	vec2 point;
 	vec2 normal;
 	if (radius > 0.0) {
@@ -70,6 +69,5 @@ void vertex() {
 
 void fragment() {
 	float coverage = (half_stroke - abs(offset)) / pixel + 0.5;
-	float outline = clamp(coverage + 1.0 / pixel, 0.0, 1.0);
-	COLOR = mix(vec4(edge_color.rgb, edge_color.a * outline), COLOR, clamp(coverage, 0.0, 1.0));
+	COLOR.a *= clamp(coverage, 0.0, 1.0);
 }

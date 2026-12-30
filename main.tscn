@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://c3hkxsdeeexpv" path="res://ui/toolbar.gd" id="4"]
 [ext_resource type="Resource" uid="uid://cn43c4chxw0rp" path="res://resources/piano_drop.tres" id="5"]
 [ext_resource type="Resource" uid="uid://b3g10shj2tosi" path="res://resources/frequency_bars.tres" id="6"]
+[ext_resource type="Resource" path="res://resources/noise_flow.tres" id="7"]
 
 [node name="Visualizer2D" type="Control" unique_id=1335632550]
 layout_mode = 3
@@ -15,7 +16,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
-scene_types = Array[ExtResource("2")]([ExtResource("5"), ExtResource("6")])
+scene_types = Array[ExtResource("2")]([ExtResource("5"), ExtResource("6"), ExtResource("7")])
 
 [node name="Playback" type="AudioStreamPlayer" parent="." unique_id=155540249]
 script = ExtResource("3")

@@ -64,7 +64,8 @@ func configure(area: Rect2, prefs: Settings) -> void:
 	var config := [area, prefs.bar_type, prefs.bar_rotation, prefs.bar_inverted, prefs.bar_count,
 		prefs.bar_width, prefs.bar_shape, prefs.bar_peak_height, prefs.bar_root, prefs.show_reflection,
 		prefs.rect_roundness, prefs.triangle_roundness, prefs.diamond_roundness, prefs.bolt_spacing,
-		prefs.bolt_variation, curve.visible, inner, outer, prefs.curve_samples, prefs.cover_size if prefs.cover else 0.0]
+		prefs.bolt_variation, curve.visible, inner, outer, prefs.curve_samples, prefs.curve_width,
+		prefs.cover_size if prefs.cover else 0.0]
 	if config == _config:
 		return
 	_config = config
@@ -79,7 +80,7 @@ func configure(area: Rect2, prefs: Settings) -> void:
 		_line.set_shader_parameter("count", prefs.bar_count)
 		_line.set_shader_parameter("half_step", 0.5 / prefs.curve_samples)
 		_line.set_shader_parameter("pitch", pitch)
-		_line.set_shader_parameter("half_stroke", clampf(pitch * 0.14, 1.25, 2.5) * 0.5)
+		_line.set_shader_parameter("half_stroke", prefs.curve_width * 0.5)
 	if not bars.visible:
 		return
 	_shader.set_shader_parameter("extent", size)
@@ -195,8 +196,6 @@ func set_curve(prefs: Settings, heights: Vector2, volume: float) -> void:
 	_line.set_shader_parameter("heights", heights * 0.5 if centered else heights)
 	_line.set_shader_parameter("low_color", prefs.curve_tint(0.0, volume))
 	_line.set_shader_parameter("high_color", prefs.curve_tint(1.0, volume))
-	var edge := Color.BLACK if prefs.curve_tint(1.0, 1.0).get_luminance() > 0.4 else Color.WHITE
-	_line.set_shader_parameter("edge_color", Color(edge, 0.38))
 
 
 func set_band(index: int, height: float, color: Color, active_level: float, tip: float) -> void:

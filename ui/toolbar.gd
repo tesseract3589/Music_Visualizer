@@ -5,6 +5,7 @@ signal sync_requested
 signal save_requested
 signal preset_requested(saving: bool)
 signal detach_requested
+signal detach_midi_requested
 signal scene_requested(scene: SceneType)
 signal language_requested(code: String)
 signal display_wheel(event: InputEventMouseButton)
@@ -19,7 +20,9 @@ const SceneSettings = preload("res://scene_settings.gd")
 const Playback = preload("res://music/playback.gd")
 const Palette = preload("res://ui/palette.gd")
 const ImageCrop = preload("res://ui/image_crop.gd")
-const DIRECT_COLORS := ["bar_color", "bar_low_color", "bar_high_color", "spark_color", "impact_color"]
+const BackgroundPreview = preload("res://ui/background_preview.gd")
+const DIRECT_COLORS := ["bar_color", "bar_low_color", "bar_high_color", "spark_color", "impact_color",
+	"flow_low_color", "flow_high_color"]
 const CURVE_COLORS := ["curve_color", "curve_low_color", "curve_high_color"]
 const PANEL_WIDTH := 390
 const CONTENT_TOP := 94.0
@@ -90,6 +93,7 @@ var _sync_percent := -1
 var _file_message := ""
 var _color_target := ""
 var _track_slot := -1
+var _flow_slot := -1
 
 
 func configure(session: Preferences, playback: Playback, scenes: Array[SceneType]) -> void:
@@ -114,6 +118,8 @@ func refresh_language(tracks: PackedStringArray) -> void:
 	if _crop:
 		move_child(_bar, 0)
 		_refresh_crop_text()
+	elif _menu == "backgrounds":
+		_backgrounds()
 	else:
 		_settings()
 
@@ -130,11 +136,12 @@ func set_song(tracks: PackedStringArray, filename: String) -> void:
 
 
 func refresh_file_label() -> void:
-	var filename := player.audio_name if _scene.audio_only else _filename
+	var filename := player.audio_name if player.audio_only else _filename
 	_file_button.text = messages.choose_file if filename.is_empty() else filename
 	_file_button.clip_text = not filename.is_empty()
 	_file_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if filename else TextServer.OVERRUN_NO_TRIMMING
-	_file_button.tooltip_text = _file_tip(filename, TIPS.audio_only if _scene.audio_only else TIPS.file)
+	var hint := TIPS.audio_only if _scene.audio_only else TIPS.file
+	_file_button.tooltip_text = _file_tip(filename, TIPS.flow_audio if _scene.detect_beats else hint)
 	_file_button.custom_minimum_size.x = 120 if not filename else 240
 
 
@@ -234,7 +241,7 @@ func _scene_button(parent: Control, scene: SceneType, action: Callable, in_menu 
 
 
 func _toggle(key: String) -> void:
-	if key == _menu or (key == "settings" and _menu in ["mode", "palette"]):
+	if key == _menu or (key == "settings" and _menu in ["mode", "palette", "backgrounds"]):
 		close_menu()
 		return
 	match key:
@@ -277,7 +284,7 @@ func close_menu() -> void:
 
 
 func go_back() -> void:
-	if _menu in ["palette", "mode"] or (_crop and _return_to_settings):
+	if _menu in ["palette", "mode", "backgrounds"] or (_crop and _return_to_settings):
 		_settings()
 	else:
 		close_menu()
@@ -341,9 +348,12 @@ func show_files() -> void:
 	if _scene.audio_only:
 		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.audio_only)
 		return
+	if _scene.detect_beats:
+		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.flow_audio)
 	_file_row(list, messages.midi_name, _filename, "midi", "piano", TIPS.midi)
-	_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.audio)
-	if not player.stream:
+	if not _scene.detect_beats:
+		_file_row(list, messages.audio_name, player.audio_name, "audio", "audio", TIPS.audio)
+	if not player.stream or player.audio_only:
 		return
 	if not _filename.is_empty():
 		var actions := _row(list)
@@ -442,6 +452,8 @@ func _file_row(parent: Control, title: String, filename: String, kind: String, i
 	file.size_flags_horizontal = EXPAND
 	if kind == "audio" and filename:
 		_button(row, "", _detach, TIPS.detach, "close")
+	elif kind == "midi" and filename and _scene.detect_beats:
+		_button(row, "", detach_midi_requested.emit, TIPS.detach_midi, "close")
 
 
 func _detach() -> void:
@@ -497,6 +509,8 @@ func _settings(notice := "") -> void:
 	_sections = _column(_settings_scroll, 8)
 	_sections.size_flags_horizontal = EXPAND
 	for category in _scene.categories:
+		if player.audio_only and "tracks" in category.settings:
+			continue
 		_category(category)
 	_line(list)
 	if notice:
@@ -520,7 +534,8 @@ func show_preset_result(message: String, applied := false) -> void:
 
 
 func _reset_scene_settings() -> void:
-	preferences.apply_scene_settings(SceneSettings.new())
+	prefs.expanded.clear()
+	preferences.apply_scene_settings(SceneSettings.new(_scene.id))
 	_settings_scroll.scroll_vertical = 0
 	_settings()
 	updated.emit()
@@ -538,7 +553,7 @@ func _fit_settings() -> void:
 func _category(category: Category) -> void:
 	var header := _button(_sections, category.display_title, Callable(), TIPS.category, "", "Raised")
 	var body := _margin(_sections, 8, 0)
-	body.visible = prefs.expanded.get(category.id, category.expanded_by_default)
+	body.visible = prefs.expanded.get(category.id, false)
 	var arrow := _chevron(header, "down" if body.visible else "right")
 	if "tracks" in category.settings:
 		header.tooltip_text = TIPS.tracks
@@ -556,7 +571,6 @@ func _category(category: Category) -> void:
 			_fill_category(body, category)
 		prefs.expanded[category.id] = body.visible
 		arrow.texture = style.icon("down" if body.visible else "right")
-		updated.emit()
 	)
 
 
@@ -574,6 +588,32 @@ func _uses_lightning() -> bool:
 
 func _add_setting(parent: Control, setting: String) -> void:
 	match setting:
+		"flow_particles":
+			var low := _integer_setting(parent, captions.flow_min_particles, "flow_min_particles",
+				1, SceneSettings.MAX_FLOW_PARTICLES, formats.spark_count, TIPS.flow_min_particles)
+			var high := _integer_setting(parent, captions.flow_max_particles, "flow_max_particles",
+				1, SceneSettings.MAX_FLOW_PARTICLES, formats.spark_count, TIPS.flow_max_particles)
+			low.value_changed.connect(func(_value): high.value = prefs.flow_max_particles)
+			high.value_changed.connect(func(_value): low.value = prefs.flow_min_particles)
+		"flow_color_mode":
+			_flow_colors(parent)
+		"flow_speed":
+			_percent_setting(parent, captions.flow_speed, setting, TIPS.flow_speed,
+				roundi(SceneSettings.MIN_FLOW_SPEED * 100), roundi(SceneSettings.MAX_FLOW_SPEED * 100))
+		"flow_noise":
+			_percent_setting(parent, captions.flow_noise, setting, TIPS.flow_noise)
+		"flow_trail_ms":
+			_integer_setting(parent, captions.flow_trail_ms, setting, 0, SceneSettings.MAX_FLOW_TRAIL_MS,
+				formats.milliseconds, TIPS.flow_trail_ms, 25)
+		"flow_attack_ms":
+			_integer_setting(parent, captions.flow_attack_ms, setting, 0, SceneSettings.MAX_FLOW_ATTACK_MS,
+				formats.milliseconds, TIPS.flow_attack_ms, 10)
+		"flow_release_ms":
+			_integer_setting(parent, captions.flow_release_ms, setting, 0, SceneSettings.MAX_RELEASE_MS,
+				formats.milliseconds, TIPS.flow_release_ms, 25)
+		"flow_sensitivity":
+			if player.audio_only:
+				_percent_setting(parent, captions.flow_sensitivity, setting, TIPS.flow_sensitivity)
 		"bar_type":
 			var row := _setting_row(parent, captions.bar_type)
 			_mode_button(row, [captions.linear, captions.circular, captions.linear_centered, captions.circular_centered],
@@ -635,11 +675,15 @@ func _add_setting(parent: Control, setting: String) -> void:
 			if prefs.bars_centered():
 				var sides := _row(parent)
 				sides.visible = prefs.show_curve
-				_checkbox(sides, captions.show_inner_curve, "show_inner_curve", TIPS.show_inner_curve).size_flags_horizontal = EXPAND
-				_checkbox(sides, captions.show_outer_curve, "show_outer_curve", TIPS.show_outer_curve).size_flags_horizontal = EXPAND
+				var inner := "show_inner_curve" if prefs.bars_circular() else "show_lower_curve"
+				var outer := "show_outer_curve" if prefs.bars_circular() else "show_upper_curve"
+				_checkbox(sides, captions.get(inner), "show_inner_curve", TIPS.get(inner)).size_flags_horizontal = EXPAND
+				_checkbox(sides, captions.get(outer), "show_outer_curve", TIPS.get(outer)).size_flags_horizontal = EXPAND
 				check.toggled.connect(sides.set_visible)
 		"curve_color":
 			_curve_colors(parent)
+		"curve_width":
+			_integer_setting(parent, captions.curve_width, setting, 1, SceneSettings.MAX_CURVE_WIDTH, formats.pixels, TIPS.curve_width)
 		"curve_samples":
 			_integer_setting(parent, captions.curve_samples, setting, SceneSettings.MIN_CURVE_SAMPLES,
 				SceneSettings.MAX_CURVE_SAMPLES, formats.curve_samples, TIPS.curve_samples)
@@ -832,6 +876,62 @@ func _reset_curve_color(key: String) -> void:
 	updated.emit()
 
 
+func _flow_colors(parent: Control) -> void:
+	var row := _setting_row(parent, captions.color_mode)
+	_mode_button(row, [captions.flow_palette, captions.flow_gradient], prefs.flow_color_mode,
+		TIPS.flow_color_mode, [TIPS.flow_palette, TIPS.flow_gradient], _choose_option.bind("flow_color_mode"))
+	if prefs.flow_color_mode == SceneSettings.FlowColorMode.GRADIENT:
+		for key in ["flow_low_color", "flow_high_color"]:
+			var line := _setting_row(parent, captions.get(key))
+			var color := _swatch(line, prefs.get(key), _palette.bind(key))
+			color.size_flags_horizontal = EXPAND
+			color.tooltip_text = TIPS.get(key)
+		return
+
+	var add := _button(row, "", _add_flow_color, TIPS.flow_add_color, "plus", "Raised")
+	add.accessibility_name = TIPS.flow_add_color
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	parent.add_child(grid)
+	for i in prefs.flow_palette.size():
+		var item := _row(grid)
+		item.size_flags_horizontal = EXPAND
+		item.add_theme_constant_override("separation", 2)
+		var fields := {"number": i + 1}
+		var swatch := _swatch(item, prefs.flow_palette[i], _edit_flow_color.bind(i))
+		swatch.size_flags_horizontal = EXPAND
+		swatch.tooltip_text = TIPS.flow_edit_color.format(fields)
+		swatch.accessibility_name = swatch.tooltip_text
+		var last := prefs.flow_palette.size() == 1
+		var remove := _button(item, "", _remove_flow_color.bind(i),
+			TIPS.flow_last_color if last else TIPS.flow_remove_color.format(fields), "trash")
+		remove.accessibility_name = TIPS.flow_remove_color.format(fields)
+		remove.disabled = last
+		remove.custom_minimum_size.y = 35
+	_percent_setting(parent, captions.flow_color_variation, "flow_color_variation", TIPS.flow_color_variation)
+
+
+func _add_flow_color() -> void:
+	prefs.flow_palette.append(Color.WHITE)
+	_edit_flow_color(prefs.flow_palette.size() - 1)
+	updated.emit()
+
+
+func _edit_flow_color(index: int) -> void:
+	_flow_slot = index
+	_palette("flow_palette")
+
+
+func _remove_flow_color(index: int) -> void:
+	if prefs.flow_palette.size() <= 1:
+		return
+	prefs.flow_palette.remove_at(index)
+	_settings()
+	updated.emit()
+
+
 func _bar_colors(parent: Control) -> void:
 	var row := _setting_row(parent, captions.color_mode)
 	_mode_button(row, _color_modes, prefs.bar_mode, TIPS.bar_mode,
@@ -865,6 +965,67 @@ func _background(parent: Control) -> void:
 		_image_row(_row(parent), false)
 	else:
 		_swatch(bg, prefs.background, _palette.bind("background"))
+	for scene in _scenes:
+		if scene.id != _scene.id and scene.has_setting("background"):
+			_button(parent, captions.other_background, _backgrounds, TIPS.other_background, "photo", "Raised")
+			break
+
+
+func _backgrounds() -> void:
+	var list := _popup("backgrounds")
+	_heading(list, captions.other_background)
+	_line(list)
+	for scene in _scenes:
+		if scene.id != _scene.id and scene.has_setting("background"):
+			_background_option(list, scene)
+
+
+func _background_option(list: Control, scene: SceneType) -> void:
+	var values := preferences.background_for(scene.id)
+	var preview := BackgroundPreview.new()
+	var tip := TIPS.use_background.format({"scene": scene.display_title})
+	var button := _button(list, "", _apply_background.bind(preview), tip, "", "Raised")
+	button.accessibility_name = scene.display_title
+	button.custom_minimum_size.y = 96
+	button.disabled = true
+	_chevron(button, "right")
+	var row := _row(button, 12)
+	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 10
+	row.offset_right = -32
+	var frame := Panel.new()
+	frame.custom_minimum_size = Vector2(136, 76)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.add_theme_stylebox_override("panel", style.box(Color.WHITE, 8))
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	row.add_child(frame)
+	frame.add_child(preview)
+	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var info := _column(row, 4)
+	info.size_flags_horizontal = EXPAND
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_label(info, scene.display_title)
+	var detail := _label(info, messages.image_loading, true)
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var transparency := formats.background_transparency.format({"value": roundi(values.background_transparency * 100)})
+	_label(info, transparency, true)
+	preview.loaded.connect(func(success: bool):
+		button.disabled = not success
+		if success:
+			detail.text = values.photo_path.get_file() if values.use_photo else formats.color_text(values.background)
+		else:
+			detail.text = messages.photo_failed
+			button.tooltip_text = messages.photo_failed
+		button.accessibility_description = transparency if success else messages.photo_failed
+	)
+	preview.start(values)
+
+
+func _apply_background(preview: BackgroundPreview) -> void:
+	preview.apply_to(prefs)
+	_settings()
+	updated.emit()
 
 
 func _image_row(row: Control, is_cover: bool) -> void:
@@ -1040,6 +1201,7 @@ func _update_track_count() -> void:
 func _track_list(parent: Control) -> void:
 	_button(parent, captions.all_tracks, _all_tracks, TIPS.all_tracks, "", "Raised")
 	var rows := _column(parent, 5)
+	var has_colors := _scene.has_setting("tile_color")
 	for index in _tracks.size():
 		var row := _row(rows)
 		var number := _label(row, formats.track_number.format({"number": str(index + 1).pad_zeros(2)}), true)
@@ -1049,8 +1211,9 @@ func _track_list(parent: Control) -> void:
 		name_label.size_flags_horizontal = EXPAND
 		name_label.tooltip_text = TIPS.track_name.format({"name": _tracks[index]})
 		name_label.mouse_filter = MOUSE_FILTER_STOP
-		var swatch := _swatch(row, prefs.tile_color(index), _edit_track.bind(index))
-		swatch.tooltip_text = TIPS.track_swatch
+		if has_colors:
+			var swatch := _swatch(row, prefs.tile_color(index), _edit_track.bind(index))
+			swatch.tooltip_text = TIPS.track_swatch
 		var visible_icon := "hidden" if prefs.muted.has(index) else "eye"
 		var eye := _button(row, "", Callable(), TIPS.toggle_track, visible_icon)
 		eye.pressed.connect(_mute.bind(index, eye, name_label))
@@ -1089,6 +1252,9 @@ func _palette(target: String) -> void:
 	if target in DIRECT_COLORS:
 		title = captions.get(target)
 		color = prefs.get(target)
+	elif target == "flow_palette":
+		title = captions.flow_palette
+		color = prefs.flow_palette[_flow_slot]
 	elif target == "guide_color":
 		title = captions.guide_color
 		color = prefs.guide_tint()
@@ -1138,6 +1304,8 @@ func _palette(target: String) -> void:
 
 func _set_color(color: Color) -> void:
 	match _color_target:
+		"flow_palette":
+			prefs.flow_palette[_flow_slot] = color
 		"guide_color":
 			prefs.guide_color = color
 			prefs.guide_auto = false
@@ -1177,7 +1345,7 @@ func _slider_reset(row: Control, slider: HSlider, value: float, caption: String)
 
 
 func _integer_setting(parent: Control, title: String, key: String, low: int, high: int,
-		pattern: String, tip: String, step := 1) -> void:
+		pattern: String, tip: String, step := 1) -> HSlider:
 	var row := _setting_row(parent, title)
 	# Give long ranges enough travel to select each step by dragging.
 	var wide := high - low > 120 * step
@@ -1192,6 +1360,7 @@ func _integer_setting(parent: Control, title: String, key: String, low: int, hig
 		label.text = pattern.format({"value": roundi(value)})
 		updated.emit()
 	)
+	return slider
 
 
 func _fall_speed(parent: Control) -> void:

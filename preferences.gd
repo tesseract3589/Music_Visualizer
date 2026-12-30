@@ -17,6 +17,7 @@ var scene: SceneSettings
 var midi_path := ""
 var audio_path := ""
 var audio_offset := 0.0
+var _expanded_by_scene: Dictionary[String, Dictionary] = {}
 var _config := ConfigFile.new()
 var _path: String
 
@@ -34,6 +35,9 @@ func load_preferences() -> void:
 			var section := "session" if key == "light" else SCENE_PREFIX + "piano_drop"
 			_config.set_value(section, key, _config.get_value("visualizer", key))
 		_config.erase_section("visualizer")
+	for section in _config.get_sections():
+		if section.begins_with(SCENE_PREFIX) and _config.has_section_key(section, "expanded"):
+			_config.erase_section_key(section, "expanded")
 	for key in SESSION_KEYS:
 		var value = _config.get_value("session", key, get(key))
 		if typeof(value) == typeof(get(key)):
@@ -44,8 +48,29 @@ func select_scene(id: String) -> void:
 	if scene:
 		scene.save_to(_config, SCENE_PREFIX + scene_id)
 	scene_id = id
-	scene = SceneSettings.new()
-	scene.load_from(_config, SCENE_PREFIX + scene_id)
+	scene = _read_scene(id)
+	scene.expanded = _expanded_by_scene.get_or_add(id, {})
+	if id == "noise_flow":
+		_config.set_value(SCENE_PREFIX + id, "flow_background", true)
+
+
+func background_for(id: String) -> SceneSettings:
+	# A preview must not switch scenes, open the cover or change the saved profile.
+	return _read_scene(id, true)
+
+
+func _read_scene(id: String, background_only := false) -> SceneSettings:
+	var result := SceneSettings.new(id)
+	var section := SCENE_PREFIX + id
+	if background_only:
+		result.load_values(_config, section, SceneSettings.BACKGROUND_KEYS)
+	else:
+		result.load_from(_config, section)
+	# Old Noise Flow profiles saved an unused common color behind a fixed navy background.
+	if id == "noise_flow" and not _config.has_section_key(section, "flow_background") \
+			and result.background.is_equal_approx(SceneSettings.DEFAULT_BACKGROUND):
+		result.background = SceneSettings.FLOW_BACKGROUND
+	return result
 
 
 func apply_scene_settings(settings: SceneSettings) -> void:

@@ -13,7 +13,7 @@ Godot의 **파일시스템**에서 아래 리소스를 더블클릭하고 **인�
 | 마우스를 올렸을 때 나오는 설명과 단축키 | [tooltips.tres](../resources/tooltips.tres) | [en/tooltips.tres](../resources/en/tooltips.tres) | [tooltip_text.gd](../resources/tooltip_text.gd) |
 | 소수점과 부호, 색상 코드, 시간, 단위, 트랙 번호, 옥타브와 주파수 눈금 | [formats.tres](../resources/formats.tres) | [en/formats.tres](../resources/en/formats.tres) | [format_text.gd](../resources/format_text.gd) |
 
-**장면명과 카테고리명**은 [piano_drop.tres](../resources/piano_drop.tres)와 [frequency_bars.tres](../resources/frequency_bars.tres)에 있습니다. 장면 자체 또는 `categories` 안의 항목에서 한국어는 `title`, 영어는 `localized_titles`의 `en`을 수정합니다. 예를 들어 `Piano Drop`은 피아노 드롭 리소스 최상위의 **Localized Titles → en**에 있습니다. 화면에는 [display_title](../resources/titled_resource.gd)을 사용합니다.
+**장면명과 카테고리명**은 [piano_drop.tres](../resources/piano_drop.tres), [frequency_bars.tres](../resources/frequency_bars.tres), [noise_flow.tres](../resources/noise_flow.tres)에 있습니다. 장면 자체 또는 `categories` 안의 항목에서 한국어는 `title`, 영어는 `localized_titles`의 `en`을 수정합니다. 예를 들어 `Piano Drop`은 피아노 드롭 리소스 최상위의 **Localized Titles → en**에 있습니다. 화면에는 [display_title](../resources/titled_resource.gd)을 사용합니다.
 
 창 제목은 `labels.tres`의 `window_title`에서 수정합니다. 프로젝트 이름을 바꾸면 사용자 설정 경로가 달라질 수 있습니다. 상단 바 단축키의 표시명을 바꿔도 실제 입력 키는 F1입니다.
 
@@ -23,7 +23,7 @@ Godot의 **파일시스템**에서 아래 리소스를 더블클릭하고 **인�
 
 | 자리표시자 | 값 |
 | --- | --- |
-| `{scene}`, `{source}` | 현재 장면, 프리셋을 저장한 장면 |
+| `{scene}`, `{source}` | `{scene}`은 현재 장면을 가리키며 배경 선택 도움말에서는 배경을 가져올 장면을 가리킵니다. `{source}`는 프리셋을 저장한 장면입니다. |
 | `{percent}`, `{formats}` | 싱크 진행률, 지원하는 오디오 형식 목록 |
 | `{minutes}`, `{seconds}` | 재생 시간의 분과 초 |
 | `{low}`, `{high}` | 원형 눈금의 양 끝값 |

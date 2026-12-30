@@ -71,6 +71,20 @@ func _run() -> void:
 		player.toggle()
 		var features := Features.new().extract(player.stream, [60], func(_progress): return true)
 		assert(Array(features[60]).max() > 0.0, filename)
+		app.switch_scene(app.scene_types[2])
+		player.seek_to(1.0)
+		await process_frame
+		await process_frame
+		while app.roll._level._job:
+			await process_frame
+		assert(not app.roll._level.beats.times.is_empty(), filename)
+		player.seek_to(app.roll._level.beats.times[0] + 0.03)
+		await process_frame
+		await process_frame
+		assert(app.roll._shader.get_shader_parameter("glow") > 0.28, filename)
+		assert(player.audio_only and player.duration == player.stream.get_length())
+		assert(app.toolbar._file_button.text == filename)
+		app.switch_scene(app.scene_types[1])
 		print("%s %.3f s" % [filename, player.duration])
 
 	# Exercise file selection in the MIDI scene, including Unicode and spaces.

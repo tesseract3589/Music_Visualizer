@@ -8,11 +8,12 @@ Godot 4.8 프로젝트다. [main.tscn](main.tscn)의 루트 `Visualizer2D`에 �
 
 | 작업 | 필요한 문서 | 주요 코드 |
 | --- | --- | --- |
-| UI 구성, 테마, 입력, 접근성 | [공통 디자인 지침](DESIGN.md) | [상단 바와 설정](ui/toolbar.gd), [스타일](ui/style.gd) |
+| UI 구성, 테마, 입력, 접근성 | [공통 디자인 지침](docs/DESIGN.md) | [상단 바와 설정](ui/toolbar.gd), [스타일](ui/style.gd) |
 | 표시 문구, 번역 수정, 언어 추가 | [언어별 파일과 번역 방법](docs/localization.md) | [언어 선택](resources/localization.gd) |
 | 장면 추가, 카테고리 구성, 공용 효과 | [장면 등록과 공용 효과](docs/scenes.md) | [장면 유형](resources/scene_type.gd), [카테고리](resources/settings_category.gd) |
 | 피아노 드롭의 타일, 건반, 입자, 충돌 빛 | [피아노 드롭](docs/piano-drop.md) | [렌더러](piano_drop/piano_drop.gd) |
 | 주파수 분석, 막대, 곡선, 커버, 화면 배치 | [주파수 막대](docs/frequency-bars.md) | [렌더러](frequency_bars/frequency_bars.gd) |
+| 노이즈 플로우의 입자 흐름, 비트 분석, 민감도, 밝기, 잔상 | [노이즈 플로우](docs/noise-flow.md) | [렌더러](noise_flow/noise_flow.gd), [입자 수 배분](noise_flow/burst_plan.gd), [비트 분석](noise_flow/beat_detector.gd), [밝기](noise_flow/audio_level.gd), [잔상](noise_flow/trails.gdshader) |
 | 설정 추가, 저장과 복원, 프리셋 호환성 | [세션과 프리셋 버전](docs/settings.md) | [환경 설정](preferences.gd), [장면 설정](scene_settings.gd), [프리셋](scene_preset.gd) |
 | MIDI 읽기와 쓰기, 재생 시점, 자동 싱크 | [재생과 싱크 보정](docs/playback.md) | [재생](music/playback.gd), [보정](music/auto_sync.gd) |
 | 파일 형식, 사진 자르기, 디코더 빌드, 배포와 라이선스 | [미디어와 배포](docs/media.md) | [음원](music/audio_loader.gd), [이미지](artwork.gd), [내보내기](addons/audio_decoder/plugin.gd) |
@@ -34,6 +35,6 @@ Godot 4.8 프로젝트다. [main.tscn](main.tscn)의 루트 `Visualizer2D`에 �
 변경한 기능과 직접 영향을 받는 기능에 해당하는 카테고리만 선택한다. PowerShell에서 `.\tests\run.ps1 -List`로 분류를 확인하고 `.\tests\run.ps1 -Category ui,settings`처럼 한 번에 실행한다. 세부 범위와 개별 실행 방법은 [검사 가이드](docs/testing.md)에 있다.
 
 - UI와 문구는 `ui`, 설정 저장과 복원은 `settings`를 선택한다.
-- 장면 렌더링은 `piano` 또는 `bars`를 선택한다. 양쪽에서 쓰는 셰이더를 수정하면 두 장면을 확인한다.
+- 장면 렌더링은 `piano`, `bars`, `flow` 중에서 선택한다. 공용 셰이더를 수정하면 그 셰이더를 쓰는 장면을 모두 확인한다.
 - 파일 처리와 분석은 관련된 `audio`, `midi`, `sync`를 선택한다.
 - 성능을 확인할 때는 `performance`를 추가한다.

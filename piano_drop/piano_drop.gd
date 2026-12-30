@@ -2,6 +2,7 @@ extends Control
 
 const Song = preload("res://music/song.gd")
 const SceneSettings = preload("res://scene_settings.gd")
+const Background = preload("res://effects/background.gd")
 const NoteBatch = preload("res://piano_drop/note_batch.gd")
 const FastRandom = preload("res://effects/fast_random.gd")
 const Keyboard = preload("res://piano_drop/keyboard.gd")
@@ -227,14 +228,9 @@ func _draw_effects() -> void:
 
 
 func _draw_background() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
-	var alpha := 1.0 - prefs.background_transparency
-	if prefs.use_photo and prefs.photo:
-		var image_size := prefs.photo.get_size()
-		var cover := image_size * maxf(size.x / image_size.x, size.y / image_size.y)
-		draw_texture_rect(prefs.photo, Rect2((size - cover) / 2.0, cover), false, Color(1, 1, 1, alpha))
-	else:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(prefs.background, alpha))
+	var has_photo := Background.draw(self, prefs)
+	if not has_photo:
+		var alpha := 1.0 - prefs.background_transparency
 		_halo(self, Vector2(size.x / 2, _strike), Vector2(size.x * 1.6, _strike * 2.1), Color.WHITE, 0.065 * alpha)
 	if not prefs.show_guides or prefs.guide_transparency >= 1.0:
 		return

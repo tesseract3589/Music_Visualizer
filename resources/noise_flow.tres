@@ -1,0 +1,54 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://resources/scene_type.gd" id="1"]
+[ext_resource type="Script" path="res://resources/settings_category.gd" id="2"]
+[ext_resource type="PackedScene" path="res://noise_flow/noise_flow.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://assets/icons/noise_flow.svg" id="4"]
+
+[sub_resource type="Resource" id="Flow"]
+script = ExtResource("2")
+settings = Array[String](["flow_speed", "flow_noise", "flow_trail_ms", "flow_attack_ms", "flow_release_ms", "flow_sensitivity"])
+id = "flow"
+title = "흐름"
+localized_titles = Dictionary[String, String]({
+"en": "Flow"
+})
+
+[sub_resource type="Resource" id="Particles"]
+script = ExtResource("2")
+settings = Array[String](["flow_particles", "flow_color_mode"])
+id = "particles"
+title = "입자"
+localized_titles = Dictionary[String, String]({
+"en": "Particles"
+})
+
+[sub_resource type="Resource" id="Background"]
+script = ExtResource("2")
+settings = Array[String](["background", "background_transparency"])
+id = "background"
+title = "배경"
+localized_titles = Dictionary[String, String]({
+"en": "Background"
+})
+
+[sub_resource type="Resource" id="Tracks"]
+script = ExtResource("2")
+settings = Array[String](["tracks"])
+id = "tracks"
+title = "트랙"
+localized_titles = Dictionary[String, String]({
+"en": "Tracks"
+})
+
+[resource]
+script = ExtResource("1")
+icon = ExtResource("4")
+detect_beats = true
+renderer = ExtResource("3")
+categories = Array[ExtResource("2")]([SubResource("Background"), SubResource("Particles"), SubResource("Flow"), SubResource("Tracks")])
+id = "noise_flow"
+title = "노이즈 플로우"
+localized_titles = Dictionary[String, String]({
+"en": "Noise Flow"
+})

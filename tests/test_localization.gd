@@ -61,6 +61,8 @@ func _button(parent: Node, text: String) -> Button:
 
 
 func _select(code: String) -> void:
+	if bar._scene.has_setting("show_guides"):
+		bar.prefs.expanded.background = true
 	bar._set_tab(0)
 	_button(bar._panel, Texts.PACKS[code].labels.language_name).pressed.emit()
 	assert(app.preferences.language == code and Texts.locale == code)
@@ -73,7 +75,7 @@ func _select(code: String) -> void:
 	var scene_tab := _button(bar._panel, Texts.labels.visual)
 	assert(scene_tab.tooltip_text == Texts.tooltips.visual)
 	scene_tab.pressed.emit()
-	if not bar._scene.audio_only:
+	if bar._scene.has_setting("show_guides"):
 		var guides := _button(bar._sections, Texts.labels.show_guides)
 		assert(guides.tooltip_text == Texts.tooltips.show_guides and not guides.button_pressed)
 		guides.button_pressed = true
@@ -90,12 +92,146 @@ func _select(code: String) -> void:
 
 
 func _check_bolt_timing() -> void:
+	if bar._scene.audio_only:
+		bar.prefs.expanded.bars = true
+		bar.prefs.expanded.bar_shape = true
+	else:
+		bar.prefs.expanded.tile_shape = true
 	bar._set_tab(1)
 	var together := _button(bar._sections, Texts.labels.bolt_sync)
 	var separate := _button(bar._sections, Texts.labels.bolt_async)
 	assert(together.tooltip_text == Texts.tooltips.bolt_sync)
 	assert(separate.tooltip_text == Texts.tooltips.bolt_async)
 	assert(separate.button_pressed and not together.button_pressed and bar.prefs.bolt_async)
+
+
+func _flow_button(tip: String) -> Button:
+	for button in bar._sections.find_children("*", "Button", true, false):
+		if button.tooltip_text == tip:
+			return button
+	assert(false, tip)
+	return null
+
+
+func _check_flow_colors() -> void:
+	var add := _flow_button(Texts.tooltips.flow_add_color)
+	assert(add.text.is_empty() and add.icon == bar.style.icon("plus"))
+	add.pressed.emit()
+	assert(bar._menu == "palette" and bar.prefs.flow_palette.size() == 4)
+	bar._set_color(Color.CORAL)
+	bar.go_back()
+	assert(bar.prefs.flow_palette[3] == Color.CORAL)
+	_flow_button(Texts.tooltips.flow_edit_color.format({"number": 2})).pressed.emit()
+	bar._set_color(Color.RED)
+	bar.go_back()
+	assert(bar.prefs.flow_palette[1] == Color.RED)
+	for i in 3:
+		var remove := _flow_button(Texts.tooltips.flow_remove_color.format({"number": 1}))
+		assert(remove.text.is_empty() and remove.icon == bar.style.icon("trash") and not remove.disabled)
+		remove.pressed.emit()
+	assert(bar.prefs.flow_palette == PackedColorArray([Color.CORAL]))
+	assert(_flow_button(Texts.tooltips.flow_last_color).disabled)
+	_button(bar._sections, Texts.labels.flow_palette).pressed.emit()
+	_button(bar._panel, Texts.labels.flow_gradient).pressed.emit()
+	assert(bar.prefs.flow_color_mode == Settings.FlowColorMode.GRADIENT)
+	var sliders: Array = bar._sections.find_children("*", "HSlider", true, false)
+	for slider in sliders:
+		assert(slider.tooltip_text != Texts.tooltips.flow_color_variation)
+	_flow_button(Texts.tooltips.flow_low_color).pressed.emit()
+	bar._set_color(Color.RED)
+	bar.go_back()
+	_flow_button(Texts.tooltips.flow_high_color).pressed.emit()
+	bar._set_color(Color.BLUE)
+	bar.go_back()
+	assert(bar.prefs.flow_low_color == Color.RED and bar.prefs.flow_high_color == Color.BLUE)
+	_button(bar._sections, Texts.labels.flow_gradient).pressed.emit()
+	_button(bar._panel, Texts.labels.flow_palette).pressed.emit()
+	assert(bar.prefs.flow_palette == PackedColorArray([Color.CORAL]))
+
+
+func _check_flow() -> void:
+	app.switch_scene(app.scene_types[2])
+	var song = app.roll.song
+	bar.prefs.expanded.tracks = true
+	bar.prefs.expanded.flow = true
+	bar.prefs.expanded.particles = true
+	for code in ["en", "ko"]:
+		_select(code)
+		bar._set_tab(1)
+		assert(bar._scene_picker.accessibility_description == bar._scene.display_title)
+		var sliders: Array = bar._sections.find_children("*", "HSlider", true, false)
+		assert(sliders.size() == Settings.FLOW_MOTION_KEYS.size() - 1 + 3)
+		assert(sliders[0].tooltip_text == Texts.tooltips.flow_min_particles)
+		assert(sliders[1].tooltip_text == Texts.tooltips.flow_max_particles)
+		assert(sliders[2].tooltip_text == Texts.tooltips.flow_color_variation)
+		assert(sliders[0].max_value == 100 and sliders[1].max_value == 100)
+		if code == "en":
+			sliders[0].value = 100
+			assert(sliders[1].value == 100 and bar.prefs.flow_max_particles == 100)
+			sliders[1].value = 11
+			assert(sliders[0].value == 11 and bar.prefs.flow_min_particles == 11)
+			sliders[1].value = 73
+			sliders[2].value = 16
+		assert(bar.prefs.flow_min_particles == 11 and bar.prefs.flow_max_particles == 73)
+		assert(is_equal_approx(bar.prefs.flow_color_variation, 0.16))
+		sliders = sliders.slice(3)
+		for i in sliders.size():
+			var key: String = Settings.FLOW_MOTION_KEYS[i]
+			assert(sliders[i].tooltip_text == Texts.tooltips.get(key))
+			assert(sliders[i].get_parent().get_child(0).text == Texts.labels.get(key))
+		if code == "en":
+			sliders[0].value = 125
+			sliders[1].value = 32
+			sliders[2].value = 850
+			sliders[3].value = 70
+			sliders[4].value = 550
+		assert(app.roll.song == song and not app.playback.audio_only)
+		assert(bar.prefs.flow_speed == 1.25 and is_equal_approx(bar.prefs.flow_noise, 0.32))
+		assert(bar.prefs.flow_trail_ms == 850)
+		assert(bar.prefs.flow_attack_ms == 70 and bar.prefs.flow_release_ms == 550)
+		var eyes := 0
+		for button in bar._sections.find_children("*", "Button", true, false):
+			assert(button.tooltip_text != Texts.tooltips.track_swatch)
+			if button.tooltip_text == Texts.tooltips.toggle_track:
+				eyes += 1
+		assert(eyes == song.tracks.size())
+		app.playback.set_audio_only(true)
+		bar._settings()
+		sliders = bar._sections.find_children("*", "HSlider", true, false)
+		assert(sliders.size() == Settings.FLOW_MOTION_KEYS.size() + 3)
+		var sensitivity: HSlider = sliders[-1]
+		assert(sensitivity.tooltip_text == Texts.tooltips.flow_sensitivity)
+		assert(sensitivity.get_parent().get_child(0).text == Texts.labels.flow_sensitivity)
+		if code == "en":
+			sensitivity.value = 65
+		assert(is_equal_approx(bar.prefs.flow_sensitivity, 0.65))
+		var background := _button(bar._sections, Texts.labels.background)
+		background.pressed.emit()
+		assert(_button(bar._sections, Texts.labels.color).tooltip_text == Texts.tooltips.color)
+		assert(_button(bar._sections, Texts.labels.photo).tooltip_text == Texts.tooltips.photo)
+		var opacity: HSlider = bar._sections.find_children("*", "HSlider", true, false)[0]
+		assert(opacity.tooltip_text == Texts.tooltips.background_opacity)
+		if code == "en":
+			opacity.value = 42
+		assert(is_equal_approx(bar.prefs.background_transparency, 0.42))
+		var browse := _button(bar._sections, Texts.labels.other_background)
+		assert(browse.tooltip_text == Texts.tooltips.other_background)
+		browse.pressed.emit()
+		assert(bar._menu == "backgrounds")
+		var options := 0
+		for button in bar._panel.find_children("*", "Button", true, false):
+			if button.tooltip_text == Texts.tooltips.back:
+				continue
+			assert(button.accessibility_name != bar._scene.display_title)
+			assert(button.tooltip_text == Texts.tooltips.use_background.format({"scene": button.accessibility_name}))
+			options += 1
+		assert(options == 2)
+		bar.go_back()
+		assert(bar._menu == "settings" and is_equal_approx(bar.prefs.background_transparency, 0.42))
+		_button(bar._sections, Texts.labels.background).pressed.emit()
+		app.playback.set_audio_only(false)
+		if code == "ko":
+			_check_flow_colors()
 
 
 func _check_image_text() -> void:
@@ -134,6 +270,13 @@ func _check_image_text() -> void:
 		var outer := _button(bar._sections, Texts.labels.show_outer_curve)
 		assert(inner.tooltip_text == Texts.tooltips.show_inner_curve and not inner.button_pressed)
 		assert(outer.tooltip_text == Texts.tooltips.show_outer_curve and outer.button_pressed)
+		bar._choose_option(Settings.BarType.LINEAR_CENTERED, "bar_type")
+		var lower := _button(bar._sections, Texts.labels.show_lower_curve)
+		var upper := _button(bar._sections, Texts.labels.show_upper_curve)
+		assert(lower.tooltip_text == Texts.tooltips.show_lower_curve and not lower.button_pressed)
+		assert(upper.tooltip_text == Texts.tooltips.show_upper_curve and upper.button_pressed)
+		bar._choose_option(Settings.BarType.CIRCULAR_CENTERED, "bar_type")
+		mode = _button(bar._sections, Texts.labels.circular_centered)
 		mode.pressed.emit()
 		var menu: Node = bar._panel.get_child(-1)
 		assert(_button(menu, Texts.labels.linear_centered).tooltip_text == Texts.tooltips.linear_centered)
@@ -220,6 +363,7 @@ func _run() -> void:
 	assert(config.save(CONFIG) == OK)
 	_start()
 	assert(Texts.locale == "ko" and app.preferences.language == "ko" and app.preferences.light)
+	_check_flow()
 	app.free()
 	print("Localization checks passed")
 	quit()

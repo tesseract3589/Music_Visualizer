@@ -17,6 +17,7 @@ extends Resource
 @export_group("설정값과 단위")
 ## 아래 서식의 {value}에 현재 값 또는 초기화할 기본값이 들어갑니다.
 @export var percent: String
+@export var background_transparency: String
 @export var pixels: String
 @export var milliseconds: String
 @export var degrees: String

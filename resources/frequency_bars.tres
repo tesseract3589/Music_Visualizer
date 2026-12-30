@@ -7,7 +7,6 @@
 
 [sub_resource type="Resource" id="Bars"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["bar_type", "cover_art", "cover_size", "bar_rotation", "bar_count", "bar_root", "bar_release_ms", "bar_inverted", "show_frequencies", "show_reflection"])
 id = "bars"
 title = "막대"
@@ -15,9 +14,17 @@ localized_titles = Dictionary[String, String]({
 "en": "Bars"
 })
 
+[sub_resource type="Resource" id="Background"]
+script = ExtResource("2")
+settings = Array[String](["background", "background_transparency"])
+id = "background"
+title = "배경"
+localized_titles = Dictionary[String, String]({
+"en": "Background"
+})
+
 [sub_resource type="Resource" id="Shape"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["bar_width", "bar_peak_height", "bar_shape", "bar_roundness", "bolt_spacing", "bolt_variation", "bolt_period_ms", "bolt_async"])
 id = "bar_shape"
 title = "막대 모양"
@@ -27,7 +34,6 @@ localized_titles = Dictionary[String, String]({
 
 [sub_resource type="Resource" id="Colors"]
 script = ExtResource("2")
-expanded_by_default = true
 settings = Array[String](["bar_color"])
 id = "bar_colors"
 title = "막대 색상"
@@ -37,7 +43,7 @@ localized_titles = Dictionary[String, String]({
 
 [sub_resource type="Resource" id="Curve"]
 script = ExtResource("2")
-settings = Array[String](["show_curve", "curve_color", "curve_samples", "curve_peak_height", "curve_release_ms"])
+settings = Array[String](["show_curve", "curve_width", "curve_color", "curve_samples", "curve_peak_height", "curve_release_ms"])
 id = "curve"
 title = "곡선"
 localized_titles = Dictionary[String, String]({
@@ -53,21 +59,12 @@ localized_titles = Dictionary[String, String]({
 "en": "Layout"
 })
 
-[sub_resource type="Resource" id="Background"]
-script = ExtResource("2")
-settings = Array[String](["background", "background_transparency"])
-id = "background"
-title = "배경"
-localized_titles = Dictionary[String, String]({
-"en": "Background"
-})
-
 [resource]
 script = ExtResource("1")
 icon = ExtResource("4")
 audio_only = true
 renderer = ExtResource("3")
-categories = Array[ExtResource("2")]([SubResource("Bars"), SubResource("Background"), SubResource("Shape"), SubResource("Colors"), SubResource("Curve"), SubResource("Layout")])
+categories = Array[ExtResource("2")]([SubResource("Background"), SubResource("Bars"), SubResource("Shape"), SubResource("Colors"), SubResource("Curve"), SubResource("Layout")])
 id = "frequency_bars"
 title = "주파수 막대"
 localized_titles = Dictionary[String, String]({

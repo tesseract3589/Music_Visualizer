@@ -6,6 +6,7 @@ const WIDTH := 256
 const HEIGHT := 16
 const MASK := WIDTH * HEIGHT - 1
 static var _table: ImageTexture
+static var _words := PackedInt32Array()
 
 
 # lightning.gdshaderinc uses the low three bits for eighths of a period.
@@ -15,18 +16,27 @@ static func bolt_tick(cycles: float, staggered: bool) -> int:
 	return tick & (MASK * 8 + 7)
 
 
-static func texture() -> ImageTexture:
-	if _table == null:
-		var words := PackedInt32Array()
-		words.resize(WIDTH * HEIGHT)
+static func _ensure_words() -> void:
+	if _words.is_empty():
+		_words.resize(WIDTH * HEIGHT)
 		# Xorshift32 requires a nonzero state. GDScript integers are 64-bit,
 		# so keep only the low 32 bits after each left shift.
 		var state := maxi(1, randi())
-		for i in words.size():
+		for i in _words.size():
 			state ^= (state << 13) & 0xffffffff
 			state ^= state >> 17
 			state ^= (state << 5) & 0xffffffff
-			words[i] = state
-		var image := Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_RGBA8, words.to_byte_array())
+			_words[i] = state
+
+
+static func word(index: int) -> int:
+	_ensure_words()
+	return _words[index & MASK]
+
+
+static func texture() -> ImageTexture:
+	if _table == null:
+		_ensure_words()
+		var image := Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_RGBA8, _words.to_byte_array())
 		_table = ImageTexture.create_from_image(image)
 	return _table

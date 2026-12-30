@@ -182,7 +182,7 @@ func _run() -> void:
 	assert(not app.roll.prefs.show_frequencies and not app.roll.prefs.show_reflection)
 	assert(app.roll.prefs.bar_count == 200 and app.roll.prefs.bar_root == 0)
 	assert(app.roll.prefs.bar_mode == Settings.BarMode.PER_BAR)
-	assert(app.roll.prefs.show_curve and app.roll.prefs.curve_samples == 24)
+	assert(app.roll.prefs.show_curve and app.roll.prefs.curve_samples == 24 and app.roll.prefs.curve_width == 6)
 	assert(app.roll.prefs.curve_mode == Settings.BarMode.GLOBAL)
 	assert(app.roll.prefs.bar_release_ms == 230 and app.roll.prefs.curve_release_ms == 850)
 	assert(app.roll.prefs.bar_peak_height == 0.42 and app.roll.prefs.curve_peak_height == 0.73)
@@ -317,6 +317,7 @@ func _check_shapes() -> void:
 
 
 func _check_shape_controls() -> void:
+	bar.prefs.expanded.merge({"bars": true, "bar_shape": true, "bar_colors": true})
 	bar._set_tab(1)
 	var prefs: Settings = bar.prefs
 	var roll: Bars = app.roll
@@ -331,8 +332,9 @@ func _check_shape_controls() -> void:
 	assert(not _has_tip(bar.TIPS.cover_art))
 	_category_button("curve").pressed.emit()
 	var master := _button(bar.captions.show_curve)
-	var inner := _button(bar.captions.show_inner_curve)
-	var outer := _button(bar.captions.show_outer_curve)
+	var inner := _button(bar.captions.show_lower_curve)
+	var outer := _button(bar.captions.show_upper_curve)
+	assert(inner.tooltip_text == bar.TIPS.show_lower_curve and outer.tooltip_text == bar.TIPS.show_upper_curve)
 	assert(not master.button_pressed and not inner.is_visible_in_tree() and not outer.is_visible_in_tree())
 	master.button_pressed = true
 	assert(inner.is_visible_in_tree() and outer.is_visible_in_tree() and inner.button_pressed and outer.button_pressed)
@@ -410,6 +412,7 @@ func _control(tip: String, index := 0) -> Control:
 
 
 func _check_settings() -> void:
+	bar.prefs.expanded.merge({"bars": true, "bar_shape": true, "bar_colors": true})
 	bar._set_tab(1)
 	var prefs: Settings = bar.prefs
 	var count: HSlider = _control(bar.TIPS.bar_count)
@@ -503,6 +506,10 @@ func _check_curve_settings() -> void:
 	var check := _button(bar.captions.show_curve)
 	assert(check is CheckBox and not check.button_pressed and not prefs.show_curve)
 	check.button_pressed = true
+	var width: HSlider = _control(bar.TIPS.curve_width)
+	assert(width.min_value == 1 and width.max_value == 10 and width.value == 2)
+	width.value = 6
+	assert(prefs.curve_width == 6)
 	var samples: HSlider = _control(bar.TIPS.curve_samples)
 	assert(samples.min_value == 2 and samples.max_value == 32 and samples.value == 12)
 	samples.value = 24
